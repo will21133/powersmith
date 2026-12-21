@@ -3,7 +3,7 @@
 import { z } from 'zod';
 import { DEFAULTS, InputError, TEST_IDS, type Inputs } from './power.ts';
 
-export const APP_VERSION = '0.1.0';
+export const APP_VERSION = '0.1.1';
 export const FILE_EXT = '.powersmith';
 
 export class UserError extends Error {

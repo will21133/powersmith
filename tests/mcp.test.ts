@@ -108,3 +108,17 @@ test('mistakes give clear errors', async () => {
   r = await call('get_saved', { id: 'nope' });
   assert.ok(r.isError);
 });
+
+test('re-test: percentages, ANCOVA df, protocol', async () => {
+  let r = await call('calculate', { test: 't_ind', effect: 0.5, power: 80 });
+  assert.ok(r.isError && /give 0\.8/.test(r.text), r.text);
+  r = await call('calculate', { test: 't_ind', effect: 0.5, dropout_rate: 15 });
+  assert.ok(r.isError && /give 0\.15/.test(r.text), r.text);
+  r = await call('calculate', { test: 'ancova', effect: 0.25, groups: 3, covariates: 1 });
+  assert.ok(!r.isError, r.text);
+  assert.equal(r.data.sample_size.total, 158);
+  assert.ok(r.data.assumed.some((s: string) => /df = groups − 1 = 2/.test(s)));
+  assert.match(r.data.protocol, /Total sample size\s+158/);
+  const { tools } = await client.listTools();
+  assert.doesNotMatch(JSON.stringify(tools), /default 3/);
+});

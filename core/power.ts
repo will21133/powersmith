@@ -443,6 +443,11 @@ export function calculate(raw: Partial<Inputs> & { test: TestId }): Result {
   if (inp.analysis === 'sensitivity') effect = solveEffect(inp);
   const point = powerAt(inp, n, effect);
   const sizes = sizesFor(inp, n);
+  if (inp.analysis === 'posthoc')
+    notes.push({
+      en: 'If the effect size comes from the same study, this "observed power" only restates the p value. To describe what a finished study could detect, report a sensitivity analysis instead.',
+      zh: '如果效应量取自同一项研究，这种“观察功效”只是 p 值的另一种说法。要说明已完成的研究能检测到多大的效应，请改报敏感性分析。',
+    });
   if (inp.test === 'prop_one') notes.push({ en: 'With an exact binomial test, power goes up and down as n grows (a saw-tooth): a slightly larger n can have lower power.', zh: '精确二项检验的功效随 n 呈锯齿状变化：稍大的 n 功效可能反而略低。' });
   if (inp.test === 'wmw' || inp.test === 'wsr') notes.push({ en: `Computed with the A.R.E. method (${inp.parent === 'min_are' ? 'minimum A.R.E. 0.864' : `${inp.parent} parent distribution`}).`, zh: `按渐近相对效率（A.R.E.）方法计算（${inp.parent === 'min_are' ? '最小 A.R.E. 0.864' : `母体分布：${inp.parent}`}）。` });
   if (inp.test === 'prop_two') notes.push({ en: 'Normal approximation (z test with pooled variance), no continuity correction.', zh: '正态近似（合并方差的 z 检验），未作连续性校正。' });

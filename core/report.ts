@@ -88,6 +88,9 @@ function sizeText(r: Result, zh: boolean): string {
   return zh ? `样本量 N = ${s.total}` : `a sample size of N = ${s.total}`;
 }
 
+/** "a" or "an" before the design name. */
+const art = (s: string) => (/^(ANCOVA|ANOVA|[aei])/.test(s) ? 'an' : 'a');
+
 /** A space after 对 when the design name starts with a Latin or Greek letter. */
 const zs = (s: string) => (/^[A-Za-zχα-ω]/.test(s) ? ` ${s}` : s);
 
@@ -164,14 +167,14 @@ export function reportText(r: Result, lang: 'en' | 'zh', version: string): strin
   if (i.analysis === 'apriori') {
     return zh
       ? `使用 ${tool} 对${zs(design)}进行先验功效分析。设 α = ${p(i.alpha)}、目标功效为 ${p(i.power)}、预期效应量 ${effectText(r)}，所需${sizeText(r, true)}，实际功效为 ${p(r.power, 3)}。${dropoutText(r, true)}`
-      : `An a priori power analysis was conducted in ${tool} for a ${design}. With α = ${p(i.alpha)}, a target power of ${p(i.power)} and an expected effect size of ${effectText(r)}, ${sizeText(r, false)} is required, giving an actual power of ${p(r.power, 3)}.${dropoutText(r, false)}`;
+      : `An a priori power analysis was conducted in ${tool} for ${art(design)} ${design}. With α = ${p(i.alpha)}, a target power of ${p(i.power)} and an expected effect size of ${effectText(r)}, ${sizeText(r, false)} is required, giving an actual power of ${p(r.power, 3)}.${dropoutText(r, false)}`;
   }
   if (i.analysis === 'posthoc') {
     return zh
       ? `使用 ${tool} 对${zs(design)}进行功效分析。在${sizeText(r, true)}、α = ${p(i.alpha)} 的条件下，检测效应量 ${effectText(r)} 的功效为 ${p(r.power, 3)}。`
-      : `A power analysis in ${tool} for a ${design} showed that, with ${sizeText(r, false)} and α = ${p(i.alpha)}, the power to detect an effect of ${effectText(r)} is ${p(r.power, 3)}.`;
+      : `A power analysis in ${tool} for ${art(design)} ${design} showed that, with ${sizeText(r, false)} and α = ${p(i.alpha)}, the power to detect an effect of ${effectText(r)} is ${p(r.power, 3)}.`;
   }
   return zh
     ? `使用 ${tool} 对${zs(design)}进行敏感性分析。在${sizeText(r, true)}、α = ${p(i.alpha)} 的条件下，以 ${p(i.power)} 的功效可检测到的最小效应量为 ${effectText(r)}。`
-    : `A sensitivity analysis in ${tool} for a ${design} showed that, with ${sizeText(r, false)} and α = ${p(i.alpha)}, the smallest effect detectable with a power of ${p(i.power)} is ${effectText(r)}.`;
+    : `A sensitivity analysis in ${tool} for ${art(design)} ${design} showed that, with ${sizeText(r, false)} and α = ${p(i.alpha)}, the smallest effect detectable with a power of ${p(i.power)} is ${effectText(r)}.`;
 }

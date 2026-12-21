@@ -63,10 +63,12 @@ test('MCP asks for inputs instead of silently using defaults, and lists the defa
 
 test('Cohen labels name the benchmark reached, not the nearest', () => {
   const d: [number, number, number] = [0.2, 0.5, 0.8];
-  assert.equal(sizeWord(0.38, d)?.en, 'small');
+  assert.equal(sizeWord(0.38, d)?.en, 'small to medium');
+  assert.equal(sizeWord(0.28, d)?.en, 'small');
   assert.equal(sizeWord(0.5, d)?.en, 'medium');
   assert.equal(sizeWord(0.15, d)?.en, 'below small');
-  assert.equal(sizeWord(0.176, [0.1, 0.25, 0.4])?.en, 'small');
+  assert.equal(sizeWord(0.176, [0.1, 0.25, 0.4])?.en, 'small to medium');
+  assert.equal(sizeWord(0.12, [0.1, 0.25, 0.4])?.en, 'small');
 });
 
 test('partial η² from a repeated measures analysis is converted with the correlation', () => {
@@ -104,4 +106,20 @@ test('one-tailed tests explain the sign; power tables have the number of points 
   assert.ok(r.notes.some((n) => /sign of the effect size is not used/.test(n.en)));
   for (const pts of [4, 7, 20]) assert.equal(powerCurve({ ...DEFAULTS, test: 't_ind' }, 20, 200, pts).length, pts);
   assert.match(reportText(calculate({ test: 'chisq', analysis: 'posthoc', effect: 0.28, df: 3, n: 150 }), 'en', '0.1.0'), /the power to detect an effect of w = 0\.28 is \.8/);
+});
+
+test('round 2: MCP re-test fixes', async () => {
+  const { calculate } = await import('../core/power.ts');
+  const { sizeWord } = await import('../core/effect.ts');
+  const { reportText } = await import('../core/report.ts');
+  // "an ANCOVA", "a one-way ANOVA"
+  assert.match(reportText(calculate({ test: 'ancova', effect: 0.25, groups: 3, df: 2, covariates: 1 } as never), 'en', '0'), /for an ANCOVA/);
+  assert.doesNotMatch(reportText(calculate({ test: 'anova1', effect: 0.25, groups: 3 } as never), 'en', '0'), /for an one/);
+  // In-between effect sizes
+  assert.equal(sizeWord(0.4, [0.2, 0.5, 0.8])?.en, 'small to medium');
+  assert.equal(sizeWord(0.5, [0.2, 0.5, 0.8])?.en, 'medium');
+  assert.equal(sizeWord(0.25, [0.2, 0.5, 0.8])?.en, 'small');
+  // Post hoc caveat
+  const ph = calculate({ test: 't_ind', effect: 0.5, analysis: 'posthoc', n: 20 } as never);
+  assert.ok(ph.notes.some((n) => /observed power/.test(n.en)));
 });

@@ -2,7 +2,7 @@
 // Writes are atomic (temp file + rename); deleted projects go to a .trash folder.
 import { existsSync, mkdirSync, readdirSync, readFileSync, renameSync, statSync, writeFileSync, rmSync } from 'node:fs';
 import { homedir } from 'node:os';
-import { join, dirname } from 'node:path';
+import { join, dirname, resolve } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { emptyProject, parseProject, UserError, FILE_EXT, type Project } from '../core/model.ts';
 
@@ -11,7 +11,8 @@ const SELF = fileURLToPath(import.meta.url);
 export const APP_ROOT = process.env.POWERSMITH_APP_ROOT || join(dirname(SELF), '..');
 
 export function defaultDataDir() {
-  return process.env.POWERSMITH_DATA_DIR || join(homedir(), 'Documents', 'Powersmith');
+  // Absolute, so a relative folder does not depend on the working directory of whoever started the process
+  return resolve(process.env.POWERSMITH_DATA_DIR || join(homedir(), 'Documents', 'Powersmith'));
 }
 
 const ID = /^[A-Za-z0-9_-]{1,64}$/;

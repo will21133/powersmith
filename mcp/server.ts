@@ -7,7 +7,7 @@ import { join } from 'node:path';
 import { APP_VERSION, UserError, asUserError, emptyProject, inputsSchema, type Project } from '../core/model.ts';
 import { calculate, effectCurve, powerCurve, TEST_IDS, twoGroup, type Inputs, type Result } from '../core/power.ts';
 import { TESTS, testInfo } from '../core/tests.ts';
-import { reportText } from '../core/report.ts';
+import { protocolText, reportText } from '../core/report.ts';
 import * as E from '../core/effect.ts';
 import { Store } from '../app/store.ts';
 
@@ -45,9 +45,9 @@ export function createMcpServer(store: Store): McpServer {
     tails: z.union([z.literal(1), z.literal(2)]).optional().describe('Default 2'),
     n: z.number().optional().describe('Sample size for posthoc and sensitivity: for two-group tests (t_ind, wmw, prop_two) this is n1, the first group (n2 = ratio × n1); otherwise the total N'),
     ratio: z.number().optional().describe('Two-group tests: n2 / n1 (default 1)'),
-    groups: z.number().optional().describe('ANOVA and repeated measures: number of groups (default 3)'),
+    groups: z.number().optional().describe('ANOVA, ANCOVA and repeated measures: number of groups (required for these tests; 1 for a purely within-subjects design)'),
     df: z.number().optional().describe('anova_fixed and ancova: numerator df of the effect (e.g. groups − 1 for a main effect); chisq: df of the test'),
-    measurements: z.number().optional().describe('Repeated measures: number of measurements (default 3)'),
+    measurements: z.number().optional().describe('Repeated measures: number of measurements (required)'),
     corr: z.number().optional().describe('Repeated measures: correlation among measures (default 0.5)'),
     epsilon: z.number().optional().describe('Repeated measures: nonsphericity correction ε (default 1)'),
     predictors: z.number().optional().describe('Regression: total number of predictors'),
@@ -56,7 +56,7 @@ export function createMcpServer(store: Store): McpServer {
     p0: z.number().optional().describe('prop_one: proportion under H0; prop_two: proportion in group 2'),
     parent: z.enum(['normal', 'logistic', 'laplace', 'min_are']).optional().describe('Rank tests: parent distribution (default normal)'),
     rho0: z.number().optional().describe('Correlation under H0 (default 0)'),
-    dropout_rate: z.number().min(0).max(0.9).optional().describe('Expected dropout, e.g. 0.15: adds the numbers to recruit (and is saved with the calculation)'),
+    dropout_rate: z.number().min(0).optional().describe('Expected dropout, e.g. 0.15: adds the numbers to recruit (and is saved with the calculation)'),
   };
   type Raw = Partial<Inputs> & { test: Inputs['test'] };
   /** Inputs that must be given for this test and analysis (no silent defaults for these). */
@@ -71,7 +71,8 @@ export function createMcpServer(store: Store): McpServer {
       if (an !== 'apriori') need.push('n');
     }
     if (['anova1', 'anova_fixed', 'ancova', 'rm_within', 'rm_between', 'rm_interaction'].includes(t)) need.push('groups');
-    if (t === 'chisq' || t === 'anova_fixed' || t === 'ancova') need.push('df');
+    // ANCOVA: df defaults to groups − 1 (the main effect of group), stated in "assumed"
+    if (t === 'chisq' || t === 'anova_fixed' || (t === 'ancova' && a.groups === undefined)) need.push('df');
     if (t === 'ancova') need.push('covariates');
     if (t.startsWith('rm_')) need.push('measurements');
     if (t.startsWith('reg_')) need.push('predictors');
@@ -91,11 +92,22 @@ export function createMcpServer(store: Store): McpServer {
     if (a.epsilon === undefined && info.params.includes('epsilon')) out.push('sphericity (ε = 1)');
     if (a.parent === undefined && info.params.includes('parent')) out.push('normal parent distribution');
     if (a.rho0 === undefined && info.params.includes('rho0')) out.push('ρ₀ = 0');
+    if (inp.test === 'ancova' && a.df === undefined) out.push(`df = groups − 1 = ${inp.df} (main effect of group)`);
     return out;
   };
   const parse = (a: Record<string, unknown>, by?: 'n' | 'effect'): Inputs => {
     const miss = required(a, by);
     if (miss.length) throw new UserError(`Give ${miss.join(', ')} for ${a.test} (${(a.analysis as string) ?? 'apriori'}). Powersmith does not guess these.`);
+    // Percentages instead of proportions
+    const pct = (k: string, what: string) => {
+      const v = a[k];
+      if (typeof v === 'number' && v > 1 && v <= 100) throw new UserError(`${what} is a proportion between 0 and 1: for ${v} %, give ${Number((v / 100).toPrecision(6))}.`);
+    };
+    pct('power', 'Power');
+    pct('alpha', 'α');
+    pct('dropout_rate', 'dropout_rate');
+    if (typeof a.dropout_rate === 'number' && a.dropout_rate > 0.9) throw new UserError('dropout_rate must be between 0 and 0.9.');
+    if (a.test === 'ancova' && a.df === undefined && typeof a.groups === 'number') a = { ...a, df: a.groups - 1 };
     const props = [a.effect, a.p0].filter((v) => typeof v === 'number') as number[];
     if ((a.test === 'prop_one' || a.test === 'prop_two') && props.some((v) => v > 1 && v <= 100)) throw new UserError('Proportions are between 0 and 1: for 35 %, give 0.35.');
     const clean = Object.fromEntries(Object.entries(a).filter(([k, v]) => k in inputShape && k !== 'dropout_rate' && v !== undefined));
@@ -134,6 +146,7 @@ export function createMcpServer(store: Store): McpServer {
         ? { effect_size_note: 'f here follows G*Power\'s definition (variance of the means / within-cell SD, without the correlation among measures). A partial η² from SPSS for a repeated measures design already reflects that correlation: convert it with effect_size from "eta2" with design and measurements/corr given, not with the plain η² formula.' }
         : {}),
       report_text: reportText(r, lang, APP_VERSION),
+      protocol: protocolText(r, lang, APP_VERSION),
     };
     if (r.recruit) {
       const rc = r.recruit;

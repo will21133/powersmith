@@ -126,7 +126,8 @@ export function sizeWord(value: number, conv: [number, number, number] | null): 
   // The largest of Cohen's benchmarks the value reaches (d = 0.38 is "small", not "medium")
   const v = Math.abs(value) + 1e-12;
   if (v < conv[0]) return { en: 'below small', zh: '小于“小”' };
-  if (v < conv[1]) return { en: 'small', zh: '小' };
-  if (v < conv[2]) return { en: 'medium', zh: '中等' };
+  // Clearly between two benchmarks (d = 0.40): say so
+  if (v < conv[1]) return v / conv[0] < 1.5 ? { en: 'small', zh: '小' } : { en: 'small to medium', zh: '小到中等' };
+  if (v < conv[2]) return v / conv[1] < 1.3 ? { en: 'medium', zh: '中等' } : { en: 'medium to large', zh: '中等到大' };
   return { en: 'large', zh: '大' };
 }
