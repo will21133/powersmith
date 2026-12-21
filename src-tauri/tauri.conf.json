@@ -1,0 +1,53 @@
+{
+  "$schema": "https://schema.tauri.app/config/2",
+  "productName": "Powersmith",
+  "version": "0.1.0",
+  "identifier": "io.github.will21133.powersmith",
+  "build": {
+    "frontendDist": "loading"
+  },
+  "app": {
+    "windows": [],
+    "security": {
+      "csp": null
+    }
+  },
+  "bundle": {
+    "active": true,
+    "targets": [
+      "app",
+      "nsis"
+    ],
+    "category": "Education",
+    "shortDescription": "Power analysis and sample size calculator",
+    "longDescription": "Powersmith calculates the sample size a study needs, the power of a given sample, or the smallest detectable effect, for t tests, rank tests, correlations, ANOVA (including repeated measures), regression, chi-square tests and proportions. It writes the report paragraph for a methods section. Works offline. Includes an MCP server so AI assistants can plan sample sizes.",
+    "copyright": "GPL-3.0-or-later",
+    "icon": [
+      "icons/32x32.png",
+      "icons/128x128.png",
+      "icons/128x128@2x.png",
+      "icons/icon.icns",
+      "icons/icon.png",
+      "icons/icon.ico"
+    ],
+    "resources": {
+      "../build/resources/": "resources/"
+    },
+    "macOS": {
+      "minimumSystemVersion": "12.0"
+    },
+    "windows": {
+      "nsis": {
+        "installMode": "currentUser",
+        "languages": [
+          "English",
+          "SimpChinese"
+        ],
+        "displayLanguageSelector": false
+      },
+      "webviewInstallMode": {
+        "type": "downloadBootstrapper"
+      }
+    }
+  }
+}

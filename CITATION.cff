@@ -1,0 +1,19 @@
+cff-version: 1.2.0
+message: "If you use Powersmith in your work, please cite it as below."
+title: "Powersmith: open-source power analysis and sample size calculator with an MCP server"
+type: software
+authors:
+  - alias: will21133
+repository-code: "https://github.com/will21133/powersmith"
+url: "https://github.com/will21133/powersmith"
+license: GPL-3.0-or-later
+version: 0.1.0
+date-released: 2026-12-21
+keywords:
+  - power analysis
+  - sample size
+  - statistical power
+  - G*Power alternative
+  - effect size
+  - preregistration
+  - Model Context Protocol

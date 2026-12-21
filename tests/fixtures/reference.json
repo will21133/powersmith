@@ -1,0 +1,326 @@
+[
+ {
+  "in": {
+   "test": "t_ind",
+   "analysis": "posthoc",
+   "n": 64,
+   "ratio": 1.0,
+   "effect": 0.5,
+   "alpha": 0.05,
+   "tails": 2
+  },
+  "power": 0.8014595579287102
+ },
+ {
+  "in": {
+   "test": "t_ind",
+   "analysis": "posthoc",
+   "n": 51,
+   "ratio": 1.0,
+   "effect": 0.5,
+   "alpha": 0.05,
+   "tails": 1
+  },
+  "power": 0.8058985990993622
+ },
+ {
+  "in": {
+   "test": "t_ind",
+   "analysis": "posthoc",
+   "n": 20,
+   "ratio": 2.0,
+   "effect": 0.8,
+   "alpha": 0.01,
+   "tails": 2
+  },
+  "power": 0.6032281856596693
+ },
+ {
+  "in": {
+   "test": "t_ind",
+   "analysis": "posthoc",
+   "n": 200,
+   "ratio": 0.5,
+   "effect": 0.2,
+   "alpha": 0.05,
+   "tails": 2
+  },
+  "power": 0.37002341329265226
+ },
+ {
+  "in": {
+   "test": "t_paired",
+   "analysis": "posthoc",
+   "n": 34,
+   "effect": 0.5,
+   "alpha": 0.05,
+   "tails": 2
+  },
+  "power": 0.8077775012792737
+ },
+ {
+  "in": {
+   "test": "t_paired",
+   "analysis": "posthoc",
+   "n": 12,
+   "effect": 1.0,
+   "alpha": 0.05,
+   "tails": 1
+  },
+  "power": 0.9446895430231742
+ },
+ {
+  "in": {
+   "test": "t_paired",
+   "analysis": "posthoc",
+   "n": 300,
+   "effect": 0.15,
+   "alpha": 0.001,
+   "tails": 2
+  },
+  "power": 0.23701903456067558
+ },
+ {
+  "in": {
+   "test": "anova1",
+   "analysis": "posthoc",
+   "n": 180,
+   "groups": 4,
+   "effect": 0.25,
+   "alpha": 0.05
+  },
+  "power": 0.8039869128651757
+ },
+ {
+  "in": {
+   "test": "anova1",
+   "analysis": "posthoc",
+   "n": 60,
+   "groups": 3,
+   "effect": 0.4,
+   "alpha": 0.01
+  },
+  "power": 0.5435963465750072
+ },
+ {
+  "in": {
+   "test": "anova1",
+   "analysis": "posthoc",
+   "n": 400,
+   "groups": 5,
+   "effect": 0.1,
+   "alpha": 0.05
+  },
+  "power": 0.3164321190233061
+ },
+ {
+  "in": {
+   "test": "reg_r2",
+   "analysis": "posthoc",
+   "n": 92,
+   "predictors": 5,
+   "effect": 0.15
+  },
+  "power": 0.8041921362300527
+ },
+ {
+  "in": {
+   "test": "reg_r2",
+   "analysis": "posthoc",
+   "n": 50,
+   "predictors": 2,
+   "effect": 0.1
+  },
+  "power": 0.477100867363259
+ },
+ {
+  "in": {
+   "test": "reg_r2",
+   "analysis": "posthoc",
+   "n": 300,
+   "predictors": 10,
+   "effect": 0.03
+  },
+  "power": 0.4746103213797938
+ },
+ {
+  "in": {
+   "test": "reg_increase",
+   "analysis": "posthoc",
+   "n": 120,
+   "predictors": 6,
+   "tested": 2,
+   "effect": 0.08
+  },
+  "power": 0.7871508214256874
+ },
+ {
+  "in": {
+   "test": "rm_within",
+   "analysis": "posthoc",
+   "n": 28,
+   "groups": 1,
+   "measurements": 3,
+   "corr": 0.5,
+   "epsilon": 1,
+   "effect": 0.25
+  },
+  "power": 0.8124546105447642
+ },
+ {
+  "in": {
+   "test": "rm_interaction",
+   "analysis": "posthoc",
+   "n": 30,
+   "groups": 2,
+   "measurements": 3,
+   "corr": 0.5,
+   "epsilon": 1,
+   "effect": 0.25
+  },
+  "power": 0.8406830356243307
+ },
+ {
+  "in": {
+   "test": "rm_within",
+   "analysis": "posthoc",
+   "n": 40,
+   "groups": 2,
+   "measurements": 4,
+   "corr": 0.6,
+   "epsilon": 0.7,
+   "effect": 0.2
+  },
+  "power": 0.8392900403148574
+ },
+ {
+  "in": {
+   "test": "rm_interaction",
+   "analysis": "posthoc",
+   "n": 42,
+   "groups": 2,
+   "measurements": 4,
+   "corr": 0.6,
+   "epsilon": 0.7,
+   "effect": 0.2
+  },
+  "power": 0.8584035940482688
+ },
+ {
+  "in": {
+   "test": "rm_between",
+   "analysis": "posthoc",
+   "n": 86,
+   "groups": 2,
+   "measurements": 3,
+   "corr": 0.5,
+   "effect": 0.25
+  },
+  "power": 0.8014718528749296
+ },
+ {
+  "in": {
+   "test": "chisq",
+   "analysis": "posthoc",
+   "n": 88,
+   "df": 1,
+   "effect": 0.3
+  },
+  "power": 0.8035274844561175
+ },
+ {
+  "in": {
+   "test": "chisq",
+   "analysis": "posthoc",
+   "n": 200,
+   "df": 4,
+   "effect": 0.2
+  },
+  "power": 0.6047246656926256
+ },
+ {
+  "in": {
+   "test": "corr",
+   "analysis": "posthoc",
+   "n": 84,
+   "effect": 0.3,
+   "tails": 2
+  },
+  "power": 0.8003389534268696
+ },
+ {
+  "in": {
+   "test": "corr",
+   "analysis": "posthoc",
+   "n": 30,
+   "effect": 0.5,
+   "tails": 1
+  },
+  "power": 0.8973670744497697
+ },
+ {
+  "in": {
+   "test": "corr",
+   "analysis": "posthoc",
+   "n": 200,
+   "effect": -0.15,
+   "tails": 2
+  },
+  "power": 0.5660421357907377
+ },
+ {
+  "in": {
+   "test": "prop_one",
+   "analysis": "posthoc",
+   "n": 90,
+   "p0": 0.5,
+   "effect": 0.65,
+   "tails": 2
+  },
+  "power": 0.8122880847231103
+ },
+ {
+  "in": {
+   "test": "prop_one",
+   "analysis": "posthoc",
+   "n": 40,
+   "p0": 0.2,
+   "effect": 0.4,
+   "tails": 1
+  },
+  "power": 0.8714903219293157
+ },
+ {
+  "in": {
+   "test": "prop_one",
+   "analysis": "posthoc",
+   "n": 150,
+   "p0": 0.7,
+   "effect": 0.6,
+   "tails": 2
+  },
+  "power": 0.7188525478769009
+ },
+ {
+  "in": {
+   "test": "prop_two",
+   "analysis": "posthoc",
+   "n": 170,
+   "ratio": 1.0,
+   "effect": 0.65,
+   "p0": 0.5
+  },
+  "power": 0.8016033382918856
+ },
+ {
+  "in": {
+   "test": "prop_two",
+   "analysis": "posthoc",
+   "n": 100,
+   "ratio": 2.0,
+   "effect": 0.3,
+   "p0": 0.2
+  },
+  "power": 0.4887737506930471
+ }
+]
