@@ -8,7 +8,7 @@ import { fileURLToPath } from 'node:url';
 import { spawn } from 'node:child_process';
 import { join, normalize, extname, sep, basename, dirname } from 'node:path';
 import { APP_VERSION, FILE_EXT, UserError, emptyProject, parseProject, inputsSchema, asUserError, type Project } from '../core/model.ts';
-import { calculate, powerCurve, type Inputs } from '../core/power.ts';
+import { calculate, powerCurve, twoGroup, type Inputs } from '../core/power.ts';
 import { reportText } from '../core/report.ts';
 import { Store, APP_ROOT } from './store.ts';
 
@@ -17,7 +17,7 @@ const MCP_ENTRY = process.env.POWERSMITH_MCP_ENTRY || (SELF.endsWith('.mjs') ? j
 const MAX_BODY = 110 * 1024 * 1024;
 const DIST = join(APP_ROOT, 'dist');
 
-const SAVE_EXT = new Set(['csv', 'svg', 'md', 'txt', 'powersmith']);
+const SAVE_EXT = new Set(['csv', 'svg', 'png', 'md', 'txt', 'powersmith']);
 const savedPaths = new Set<string>();
 
 export function exportDir(): string {
@@ -66,7 +66,9 @@ function curveCsv(inputs: Inputs): string {
   }
   const n = r.sizes.n1;
   const rows = powerCurve({ ...inputs, effect: r.effect }, Math.max(2, Math.floor(n / 4)), Math.ceil(n * 2), 80);
-  return ['n,total_N,power', ...rows.map((p) => `${p.n},${p.total},${p.power.toFixed(6)}`)].join('\r\n') + '\r\n';
+  const two = twoGroup(inputs.test);
+  const head = two ? 'n1,n2,total_N,power' : 'total_N,power';
+  return [head, ...rows.map((p) => (two ? `${p.n},${p.total - p.n},${p.total},${p.power.toFixed(6)}` : `${p.total},${p.power.toFixed(6)}`))].join('\r\n') + '\r\n';
 }
 
 const safeName = (s: string) => s.replace(/[\\/:*?"<>|\x00-\x1f]+/g, '_').trim().slice(0, 100) || 'data';
@@ -219,6 +221,11 @@ export function makeServer(store: Store, port: number) {
       (_m, b) => {
         const name = safeName(String(b.fileName || 'power-analysis'));
         const kind = String(b.kind ?? 'report');
+        if (kind === 'png') {
+          const buf = Buffer.from(String(b.png ?? ''), 'base64');
+          if (buf.length < 8 || buf.readUInt32BE(0) !== 0x89504e47 || buf.length > 30_000_000) throw new UserError('Invalid image.', '图片无效。');
+          return saveFile(`${name}.png`, buf);
+        }
         if (kind === 'svg') {
           const svg = String(b.svg ?? '');
           if (!svg.startsWith('<svg') || svg.length > 5_000_000 || /<script|on\w+=/i.test(svg)) throw new UserError('Invalid chart.', '图表无效。');

@@ -25,6 +25,8 @@ export const TEST_IDS = [
   'rm_interaction',
   'reg_r2',
   'reg_increase',
+  'reg_coef',
+  'ancova',
   'chisq',
   'prop_one',
   'prop_two',
@@ -57,12 +59,16 @@ export interface Inputs {
   /** Regression: total predictors and predictors tested */
   predictors: number;
   tested: number;
+  /** ANCOVA: number of covariates */
+  covariates: number;
   /** Proportions: constant p0 (one sample) or p2 (two samples) */
   p0: number;
   /** Rank tests: parent distribution for the A.R.E. method */
   parent: Parent;
   /** Correlation: ρ under H0 */
   rho0: number;
+  /** Expected dropout (0–0.9): how many more to recruit */
+  dropout: number;
 }
 
 export const DEFAULTS: Inputs = {
@@ -81,9 +87,11 @@ export const DEFAULTS: Inputs = {
   epsilon: 1,
   predictors: 3,
   tested: 1,
+  covariates: 1,
   p0: 0.5,
   parent: 'normal',
   rho0: 0,
+  dropout: 0,
 };
 
 export interface Point {
@@ -106,6 +114,8 @@ export interface Sizes {
 export interface Result {
   inputs: Inputs;
   sizes: Sizes;
+  /** Sizes to recruit so that enough remain after the expected dropout */
+  recruit?: Sizes;
   power: number;
   effect: number;
   point: Point;
@@ -137,7 +147,10 @@ function minN(inp: Inputs): number {
       return inp.groups + 1;
     case 'reg_r2':
     case 'reg_increase':
+    case 'reg_coef':
       return inp.predictors + 2;
+    case 'ancova':
+      return inp.groups + inp.covariates + 1;
     case 'chisq':
       return 2;
     case 'prop_one':
@@ -229,6 +242,11 @@ export function powerAt(inp: Inputs, n: number, effect = inp.effect): Point {
       return fPower(inp.predictors, n - inp.predictors - 1, effect * n, a);
     case 'reg_increase':
       return fPower(inp.tested, n - inp.predictors - 1, effect * n, a);
+    case 'reg_coef':
+      // t test of one coefficient: δ = √(f² · N), df = N − p − 1
+      return tPower(n - inp.predictors - 1, Math.sqrt(Math.abs(effect) * n), a, inp.tails);
+    case 'ancova':
+      return fPower(inp.df, n - inp.groups - inp.covariates, effect * effect * n, a);
     case 'chisq': {
       const c = qchisqUpper(a, inp.df);
       const lambda = effect * effect * n;
@@ -300,6 +318,7 @@ export function effectRange(t: TestId, inp: Inputs): [number, number] {
       return inp.rho0 >= 0 ? [inp.rho0 + 1e-6, 0.9999] : [-0.9999, 0.9999];
     case 'reg_r2':
     case 'reg_increase':
+    case 'reg_coef':
       return [1e-6, 50];
     case 'prop_one':
       return [inp.p0, 0.999999];
@@ -320,8 +339,19 @@ export function check(inp: Inputs) {
   if (inp.analysis !== 'posthoc' && !(inp.power > inp.alpha && inp.power < 1)) bad('The target power must be above α and below 1.', '目标功效必须大于 α 且小于 1。');
   if (inp.analysis !== 'apriori' && !(Number.isInteger(inp.n) && inp.n >= minN(inp))) bad(`The sample size must be a whole number of at least ${minN(inp)}.`, `样本量必须是不小于 ${minN(inp)} 的整数。`);
   if (twoGroup(inp.test) && !(inp.ratio > 0 && inp.ratio <= 100)) bad('The allocation ratio n2/n1 must be between 0 and 100.', '分配比例 n2/n1 必须在 0 到 100 之间。');
-  if (['anova1', 'anova_fixed', 'rm_within', 'rm_between', 'rm_interaction'].includes(inp.test) && !(Number.isInteger(inp.groups) && inp.groups >= (inp.test === 'anova1' ? 2 : 1)))
-    bad('The number of groups must be a whole number (at least 2 for a one-way ANOVA).', '组数必须是整数（单因素方差分析至少 2 组）。');
+  const minGroups = inp.test === 'anova1' || inp.test === 'rm_between' || inp.test === 'rm_interaction' ? 2 : 1;
+  if (['anova1', 'anova_fixed', 'rm_within', 'rm_between', 'rm_interaction'].includes(inp.test) && !(Number.isInteger(inp.groups) && inp.groups >= minGroups))
+    bad(
+      minGroups === 2 ? `This design needs at least 2 groups${inp.test === 'rm_within' ? '' : inp.test === 'anova1' ? '' : ' (a between factor or an interaction with one group does not exist)'}.` : 'The number of groups must be a whole number of at least 1.',
+      minGroups === 2 ? '这个设计至少需要 2 组。' : '组数必须是不小于 1 的整数。',
+    );
+  if (inp.test === 'ancova') {
+    if (!(Number.isInteger(inp.groups) && inp.groups >= 2)) bad('ANCOVA needs at least 2 groups.', '协方差分析至少需要 2 组。');
+    if (!(Number.isInteger(inp.df) && inp.df >= 1 && inp.df <= inp.groups - 1)) bad(`The numerator df must be between 1 and ${inp.groups - 1} (groups − 1).`, `分子自由度必须在 1 和 ${inp.groups - 1}（组数 − 1）之间。`);
+    if (!(Number.isInteger(inp.covariates) && inp.covariates >= 1)) bad('Give the number of covariates (at least 1).', '请填写协变量个数（至少 1 个）。');
+  }
+  if (inp.test === 'anova_fixed' && inp.groups < inp.df + 1) bad(`With numerator df = ${inp.df} the design needs at least ${inp.df + 1} cells (groups).`, `分子自由度为 ${inp.df} 时，至少需要 ${inp.df + 1} 个单元（组）。`);
+  if (!(inp.dropout >= 0 && inp.dropout <= 0.9)) bad('The dropout rate must be between 0 and 0.9 (for 20 %, enter 0.2).', '流失率必须在 0 和 0.9 之间（20% 请填 0.2）。');
   if (inp.test === 'anova_fixed' && !(Number.isInteger(inp.df) && inp.df >= 1)) bad('The numerator df must be a whole number of at least 1.', '分子自由度必须是不小于 1 的整数。');
   if (inp.test === 'chisq' && !(Number.isInteger(inp.df) && inp.df >= 1)) bad('The df of the χ² test must be a whole number of at least 1.', 'χ² 检验的自由度必须是不小于 1 的整数。');
   if (inp.test.startsWith('rm_')) {
@@ -330,7 +360,7 @@ export function check(inp: Inputs) {
     const lo = 1 / (inp.measurements - 1);
     if (!(inp.epsilon >= lo - 1e-9 && inp.epsilon <= 1)) bad(`The nonsphericity correction ε must be between ${lo.toFixed(3)} and 1.`, `非球形校正 ε 必须在 ${lo.toFixed(3)} 和 1 之间。`);
   }
-  if (inp.test === 'reg_r2' || inp.test === 'reg_increase') {
+  if (inp.test === 'reg_r2' || inp.test === 'reg_increase' || inp.test === 'reg_coef') {
     if (!(Number.isInteger(inp.predictors) && inp.predictors >= 1)) bad('The number of predictors must be a whole number of at least 1.', '预测变量个数必须是不小于 1 的整数。');
     if (inp.test === 'reg_increase' && !(Number.isInteger(inp.tested) && inp.tested >= 1 && inp.tested <= inp.predictors)) bad('The predictors tested must be between 1 and the total number of predictors.', '被检验的预测变量个数必须在 1 和预测变量总数之间。');
   }
@@ -344,6 +374,9 @@ export function check(inp: Inputs) {
     if (inp.test === 'corr' && !(e > -1 && e < 1)) bad('ρ must be between −1 and 1.', 'ρ 必须在 −1 和 1 之间。');
     if ((inp.test === 'prop_one' || inp.test === 'prop_two') && !(e > 0 && e < 1)) bad('The proportion must be between 0 and 1.', '比例必须在 0 和 1 之间。');
     const zero = inp.test === 'corr' ? Math.abs(e - inp.rho0) < 1e-12 : inp.test === 'prop_one' || inp.test === 'prop_two' ? Math.abs(e - inp.p0) < 1e-12 : Math.abs(e) < 1e-12;
+    if (zero && (inp.test === 'prop_one' || inp.test === 'prop_two'))
+      bad(`p₁ equals ${inp.test === 'prop_one' ? 'p₀' : 'p₂'} (${inp.p0}): there is no difference to detect. Give both proportions.`, `p₁ 与 ${inp.test === 'prop_one' ? 'p₀' : 'p₂'}（${inp.p0}）相同，没有差异可检测。请填写两个比例。`);
+    if (zero && inp.test === 'corr') bad(`ρ equals ρ₀ (${inp.rho0}): there is no effect to detect.`, `ρ 与 ρ₀（${inp.rho0}）相同，没有效应可检测。`);
     if (zero) bad('The effect size is zero, so no sample size can reach the target power.', '效应量为 0，任何样本量都达不到目标功效。');
     if (!['corr', 'prop_one', 'prop_two', 't_ind', 't_paired', 't_one', 'wmw', 'wsr'].includes(inp.test) && e < 0) bad('This effect size cannot be negative.', '这个效应量不能为负。');
   }
@@ -354,7 +387,7 @@ export function check(inp: Inputs) {
 const MAX_N = 1e7;
 
 /** Designs with k groups of equal size: the total is searched in steps of k, as G*Power does. */
-export const equalGroups = (t: TestId) => ['anova1', 'anova_fixed', 'rm_within', 'rm_between', 'rm_interaction'].includes(t);
+export const equalGroups = (t: TestId) => ['anova1', 'rm_within', 'rm_between', 'rm_interaction'].includes(t);
 
 /** Smallest n (per group for two-group tests; total, a multiple of k, for k-group designs) whose power reaches the target. */
 function solveN(inp: Inputs): number {
@@ -415,8 +448,27 @@ export function calculate(raw: Partial<Inputs> & { test: TestId }): Result {
   if (inp.test === 'prop_two') notes.push({ en: 'Normal approximation (z test with pooled variance), no continuity correction.', zh: '正态近似（合并方差的 z 检验），未作连续性校正。' });
   if (equalGroups(inp.test) && inp.groups > 1 && sizes.total % inp.groups !== 0)
     notes.push({ en: `${sizes.total} is not a multiple of ${inp.groups}; groups will be unequal.`, zh: `${sizes.total} 不是 ${inp.groups} 的倍数，各组人数会不相等。` });
-  if (twoGroup(inp.test) && inp.ratio !== 1) notes.push({ en: `Unequal groups: n2 = ${inp.ratio} × n1.`, zh: `两组人数不等：n2 = ${inp.ratio} × n1。` });
-  return { inputs: inp, sizes, power: point.power, effect, point, notes };
+  if (inp.tails === 1 && ['t_ind', 't_paired', 't_one', 'wmw', 'wsr'].includes(inp.test) && effect < 0)
+    notes.push({ en: 'One-tailed: the test is in the predicted direction, so the sign of the effect size is not used.', zh: '单侧检验按预测方向进行，效应量的正负号不影响结果。' });
+  if (twoGroup(inp.test) && inp.ratio !== 1) notes.push({ en: `Unequal groups: n₂ = ${inp.ratio} × n₁.`, zh: `两组人数不等：n₂ = ${inp.ratio} × n₁。` });
+  return { inputs: inp, sizes, recruit: recruitFor(inp, sizes), power: point.power, effect, point, notes };
+}
+
+/** Sizes to recruit for the expected dropout; groups stay equal where the design needs it. */
+export function recruitFor(inp: Inputs, s: Sizes): Sizes | undefined {
+  const d = inp.dropout;
+  if (!(d > 0)) return undefined;
+  const up = (n: number) => Math.ceil(n / (1 - d) - 1e-9);
+  if (s.n2 !== undefined) {
+    const n1 = up(s.n1);
+    const n2 = up(s.n2);
+    return { n1, n2, total: n1 + n2 };
+  }
+  if (equalGroups(inp.test) && inp.groups > 1) {
+    const per = up(Math.ceil(s.total / inp.groups));
+    return { n1: per * inp.groups, total: per * inp.groups };
+  }
+  return { n1: up(s.total), total: up(s.total) };
 }
 
 /** Power across sample sizes (for a power curve). */
@@ -424,10 +476,13 @@ export function powerCurve(inp: Inputs, from: number, to: number, points = 60): 
   const out: { n: number; total: number; power: number }[] = [];
   const a = Math.max(minN(inp), Math.floor(from));
   const b = Math.max(a + 1, Math.ceil(to));
-  const step = Math.max(1, Math.round((b - a) / points));
-  for (let n = a; n <= b; n += step) {
-    const p = powerAt(inp, n);
-    out.push({ n, total: sizesFor(inp, n).total, power: p.power });
+  // Evenly spaced whole numbers from a to b; fewer when the range is short
+  const seen = new Set<number>();
+  for (let i = 0; i < points; i++) {
+    const n = points === 1 ? a : Math.round(a + ((b - a) * i) / (points - 1));
+    if (seen.has(n)) continue;
+    seen.add(n);
+    out.push({ n, total: sizesFor(inp, n).total, power: powerAt(inp, n).power });
   }
   return out;
 }

@@ -322,5 +322,62 @@
    "p0": 0.2
   },
   "power": 0.4887737506930471
+ },
+ {
+  "in": {
+   "test": "reg_coef",
+   "analysis": "posthoc",
+   "n": 55,
+   "predictors": 5,
+   "effect": 0.15,
+   "tails": 2
+  },
+  "power": 0.8038931930177742
+ },
+ {
+  "in": {
+   "test": "reg_coef",
+   "analysis": "posthoc",
+   "n": 120,
+   "predictors": 8,
+   "effect": 0.05,
+   "tails": 1
+  },
+  "power": 0.7851375950541953
+ },
+ {
+  "in": {
+   "test": "ancova",
+   "analysis": "posthoc",
+   "n": 158,
+   "groups": 3,
+   "covariates": 1,
+   "df": 2,
+   "effect": 0.25
+  },
+  "power": 0.8021469236829918
+ },
+ {
+  "in": {
+   "test": "ancova",
+   "analysis": "posthoc",
+   "n": 90,
+   "groups": 4,
+   "covariates": 3,
+   "df": 3,
+   "effect": 0.35
+  },
+  "power": 0.7840509160250015
+ },
+ {
+  "in": {
+   "test": "anova_fixed",
+   "analysis": "posthoc",
+   "n": 158,
+   "groups": 6,
+   "df": 2,
+   "effect": 0.25
+  },
+  "power": 0.8020389850982916
  }
 ]

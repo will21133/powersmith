@@ -33,9 +33,11 @@ export const inputsSchema = z.object({
   epsilon: finite.default(DEFAULTS.epsilon),
   predictors: finite.default(DEFAULTS.predictors),
   tested: finite.default(DEFAULTS.tested),
+  covariates: finite.default(DEFAULTS.covariates),
   p0: finite.default(DEFAULTS.p0),
   parent: z.enum(['normal', 'logistic', 'laplace', 'min_are']).default(DEFAULTS.parent),
   rho0: finite.default(DEFAULTS.rho0),
+  dropout: finite.default(DEFAULTS.dropout),
 });
 
 export const projectSchema = z.object({

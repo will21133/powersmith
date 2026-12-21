@@ -46,16 +46,16 @@ Powersmith also includes a **Model Context Protocol (MCP) server**. Claude and o
 | | |
 |---|---|
 | **Means** | Independent-samples t test (equal or unequal groups), paired t test, one-sample t test; Mann–Whitney U and Wilcoxon signed-rank (A.R.E. method with normal, logistic, Laplace or minimum-A.R.E. parent distribution). |
-| **ANOVA** | One-way between-groups; factorial main effects and interactions; repeated measures within factor, between factor and within × between interaction, with the correlation among measures and nonsphericity correction ε. |
-| **Regression** | Multiple regression: R² different from zero, and R² increase for added predictors. |
+| **ANOVA and ANCOVA** | One-way between-groups; factorial main effects and interactions; ANCOVA with covariates; repeated measures within factor, between factor and within × between interaction, with the correlation among measures and nonsphericity correction ε. A partial η² from SPSS for a repeated measures design is converted correctly. |
+| **Regression** | Multiple regression: R² different from zero, R² increase for added predictors, and a single regression coefficient (t test). |
 | **Correlation** | Pearson r against ρ₀ (exact distribution of r under the bivariate normal model). |
 | **Frequencies** | χ² goodness of fit and contingency tables (Cohen's w). |
 | **Proportions** | One proportion against a constant (exact binomial test), two independent proportions (z test). |
 | **Analyses** | A priori (sample size), post hoc (power) and sensitivity (smallest detectable effect); one- or two-tailed; any α and power. |
 | **Effect sizes from data** | d from two means and SDs, dz from paired data, f from group means or η², f² from R² or an R² increase, w from expected proportions, a contingency table or Cramér's V, d from an odds ratio. Cohen's small/medium/large values one click away. |
-| **Results** | Total and per-group sample sizes, actual power, critical value, df, noncentrality; recruitment numbers for an expected dropout rate. |
-| **Charts** | Power by sample size, power by effect size, and the test statistic's distribution under H0 and H1 with α and power shaded; export as SVG. |
-| **Report text** | An APA-style paragraph for a methods section, preregistration or ethics application, in English or Chinese; save as text, or export a power table as CSV. |
+| **Results** | Total and per-group sample sizes, actual power, critical value, df, noncentrality; recruitment numbers for an expected dropout rate (saved with the calculation). |
+| **Charts** | Power by sample size, power by effect size, and the test statistic's distribution under H0 and H1 with α and power shaded; export as PNG or SVG with a caption of the inputs. |
+| **Report text** | An APA-style paragraph for a methods section, preregistration or ethics application, or a full protocol of all inputs and outputs, in English or Chinese; save as text, or export a power table as CSV. |
 | **Saved calculations** | Every calculation is kept with a name and a note on where the effect size came from; undo and redo. |
 | **Languages** | English and Simplified Chinese. |
 | **AI** | Built-in MCP server with 8 tools. See below. |
@@ -65,7 +65,7 @@ Powersmith also includes a **Model Context Protocol (MCP) server**. Claude and o
 The probability distributions (normal, t, F, χ², their noncentral versions, the binomial and the exact distribution of the correlation coefficient) are implemented from the standard algorithms and checked in the test suite:
 
 - against **SciPy** for the distributions, and against power values computed independently with **SciPy and mpmath** (high-precision integration for correlations) for every test: agreement to better than 1 part in 10 million;
-- against **G*Power worked examples**: for example d = 0.5, α = .05, power = .80 gives 64 per group and an actual power of 0.8014596; dz = 0.5 gives 34 pairs; ρ = .30 gives 84 (exact); f = 0.25 with 4 groups gives 180; f² = 0.15 with 5 predictors gives 92; w = 0.3 (df = 1) gives 88; a repeated measures within factor (f = 0.25, 3 measurements, r = .5) gives 28.
+- against **G*Power worked examples**: for example d = 0.5, α = .05, power = .80 gives 64 per group and an actual power of 0.8014596; dz = 0.5 gives 34 pairs; ρ = .30 gives 84 (exact); f = 0.25 with 3 or 4 groups gives 159 or 180; a 2 × 3 main effect (df = 2, 6 cells) gives 158; f² = 0.15 with 5 predictors gives 92; w = 0.3 (df = 1) gives 88; a repeated measures within factor (f = 0.25, 3 measurements, r = .5) gives 28.
 
 The script that produces the reference values is in [`tests/fixtures/make_reference.py`](tests/fixtures/make_reference.py), so anyone can rerun it.
 
@@ -119,11 +119,11 @@ Then ask, for example:
 | Licence | GPL-3.0 | Closed source | Open source | Open source | Proprietary |
 | Native on Apple silicon Macs | Yes | No (Intel build; last Mac release 2020) | Yes | Yes | Windows only (PASS) |
 | No coding needed | Yes | Yes | Yes | No | Yes |
-| Repeated measures ANOVA | Yes | Yes | No | Yes (Superpower) | Yes |
+| Repeated measures ANOVA, ANCOVA | Yes | Yes | No | Yes (Superpower) | Yes |
 | Writes the methods paragraph | Yes | No | No | No | Partly |
 | AI assistants can operate it (MCP) | Yes | No | No | No | No |
 
-G*Power covers more tests (logistic and Poisson regression, generic distributions, many exact tests) and has a long track record; PASS and nQuery cover far more designs. Powersmith focuses on the analyses most studies use, with verified results and a modern interface.
+G*Power covers more tests (logistic and Poisson regression, generic distributions, many exact tests), compromise and criterion analyses, and has a long track record; PASS and nQuery cover far more designs. Powersmith focuses on the analyses most studies use, with verified results and a modern interface.
 
 ## FAQ
 

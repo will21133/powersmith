@@ -6,7 +6,7 @@ import * as E from '../../core/effect.ts';
 import { testInfo } from '../../core/tests.ts';
 import { api, type Info, type Saved } from './api.ts';
 import { errText, loc, t, type Key } from './i18n.ts';
-import { Modal, NumberInput, Row, Segmented, TextInput, toast } from './ui.tsx';
+import { Check, Modal, NumberInput, Row, Segmented, TextInput, toast } from './ui.tsx';
 
 export function savedToast(s: Saved) {
   toast(t('savedTo', { path: s.name }), 'info', { label: t('showInFolder'), run: () => api.reveal(s.path).catch(() => {}) });
@@ -50,14 +50,31 @@ export const hasEffectHelper = (test: TestId) => !!METHODS[test];
 const nums = (s: string) => s.split(/[,;\s]+/).filter(Boolean).map((x) => Number(x.replace('−', '-')));
 
 /** Work out the effect size from means and SDs, η², R², proportions… */
-export function EffectDialog({ test, onApply, onClose }: { test: TestId; onApply: (effect: number, df?: number) => void; onClose: () => void }) {
+export function EffectDialog({
+  test,
+  groups,
+  measurements,
+  corr,
+  onApply,
+  onClose,
+}: {
+  test: TestId;
+  groups: number;
+  measurements: number;
+  corr: number;
+  onApply: (effect: number, extra: { df?: number; groups?: number }) => void;
+  onClose: () => void;
+}) {
   const methods = METHODS[test] ?? [];
   const [m, setM] = useState<Method>(methods[0]);
-  const [v, setV] = useState<Record<string, number | null>>({ m1: 0, m2: 0.5, sd1: 1, sd2: 1, r: 0.5, md: 0.5, sdd: 1, m0: 0, eta2: 0.06, r2: 0.13, r2r: 0.05, vv: 0.3, rows: 2, cols: 2, or: 1.5, sd: 1 });
-  const [groupMeans, setGroupMeans] = useState<number[]>([10, 11, 12]);
+  const [v, setV] = useState<Record<string, number | null>>({ m1: 0, m2: 0.5, sd1: 1, sd2: 1, r: 0.5, md: 0.5, sdd: 1, m0: 0, eta2: 0.06, r2: 0.13, r2r: 0.05, vv: 0.3, rows: 2, cols: 2, or: 1.5, sd: 1, rmM: measurements, rmR: corr });
+  // As many group means as the design has groups
+  const [groupMeans, setGroupMeans] = useState<number[]>(() => Array.from({ length: Math.max(2, Math.min(20, groups)) }, (_, i) => 10 + i));
   const [p0, setP0] = useState('0.25, 0.25, 0.25, 0.25');
   const [p1, setP1] = useState('0.35, 0.25, 0.2, 0.2');
   const [table, setTable] = useState('30, 20\n20, 30');
+  // A partial η² from a repeated measures analysis already includes the correlation among measures
+  const [rmSource, setRmSource] = useState(test.startsWith('rm_'));
   const info = testInfo(test);
   const set = (k: string) => (x: number | null) => setV((s) => ({ ...s, [k]: x }));
   const n = (k: string) => v[k] ?? NaN;
@@ -76,6 +93,7 @@ export function EffectDialog({ test, onApply, onClose }: { test: TestId; onApply
         case 'groupMeans':
           return { value: E.fFromMeans(groupMeans, n('sd')) };
         case 'eta2':
+          if (rmSource && test.startsWith('rm_')) return { value: E.fFromRepeatedEta2(n('eta2'), test === 'rm_between' ? 'between' : 'within', n('rmM'), n('rmR')) };
           return { value: E.fFromEta2(n('eta2')) };
         case 'r2':
           return { value: E.f2FromR2(n('r2')) };
@@ -98,7 +116,7 @@ export function EffectDialog({ test, onApply, onClose }: { test: TestId; onApply
     } catch (e) {
       return { error: errText(e) };
     }
-  }, [m, v, groupMeans, p0, p1, table]);
+  }, [m, v, groupMeans, p0, p1, table, rmSource]);
 
   const ok = 'value' in out && Number.isFinite(out.value);
   const word = ok ? E.sizeWord(out.value, info.conventions) : null;
@@ -122,7 +140,16 @@ export function EffectDialog({ test, onApply, onClose }: { test: TestId; onApply
           <button type="button" className="btn" onClick={onClose}>
             {t('cancel')}
           </button>
-          <button type="button" className="btn primary" disabled={!ok} onClick={() => ok && (onApply(Number((out as { value: number }).value.toPrecision(6)), (out as { df?: number }).df), onClose())}>
+          <button
+            type="button"
+            className="btn primary"
+            disabled={!ok}
+            onClick={() => {
+              if (!ok) return;
+              onApply(Number((out as { value: number }).value.toPrecision(6)), { df: (out as { df?: number }).df, ...(m === 'groupMeans' ? { groups: groupMeans.length } : {}) });
+              onClose();
+            }}
+          >
             {t('apply')}
           </button>
         </>
@@ -178,9 +205,18 @@ export function EffectDialog({ test, onApply, onClose }: { test: TestId; onApply
           </>
         )}
         {m === 'eta2' && (
-          <Row label="η²">
-            <NumberInput live value={v.eta2} onChange={set('eta2')} step={0.01} min={0} max={0.99} />
-          </Row>
+          <>
+            <Row label="η²">
+              <NumberInput live value={v.eta2} onChange={set('eta2')} step={0.01} min={0} max={0.99} />
+            </Row>
+            {test.startsWith('rm_') && (
+              <>
+                <Check label={t('rmSource')} checked={rmSource} onChange={setRmSource} />
+                {rmSource && pair('rmM', 'rmR', t('measurements'), t('corr'))}
+                <p className="muted small">{rmSource ? t('rmSourceHint') : t('rmPlainHint')}</p>
+              </>
+            )}
+          </>
         )}
         {(m === 'r2' || m === 'r2inc') && (
           <>

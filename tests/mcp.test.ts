@@ -47,7 +47,7 @@ test('tools are listed with descriptions and input schemas', async () => {
   for (const n of ['list_tests', 'calculate', 'power_table', 'effect_size', 'save_calculation', 'list_saved', 'get_saved', 'delete_saved']) assert.ok(names.includes(n), n);
   for (const t of tools) assert.ok((t.description ?? '').length > 30, t.name);
   const tests = await call('list_tests', {});
-  assert.equal(tests.data.length, 16);
+  assert.equal(tests.data.length, 18);
 });
 
 test('an assistant plans a two-group study from a previous study', async () => {
@@ -98,8 +98,8 @@ test('mistakes give clear errors', async () => {
   let r = await call('calculate', { test: 't_ind', effect: 0 });
   assert.ok(r.isError && /effect size is zero/.test(r.text));
   r = await call('calculate', { test: 't_ind', analysis: 'posthoc', effect: 0.5 });
-  assert.ok(!r.isError, 'n has a default');
-  r = await call('calculate', { test: 'rm_within', effect: 0.2, epsilon: 0.1 });
+  assert.ok(r.isError && /Give n for t_ind/.test(r.text), r.text);
+  r = await call('calculate', { test: 'rm_within', effect: 0.2, groups: 1, measurements: 3, epsilon: 0.1 });
   assert.ok(r.isError && /ε must be between/.test(r.text));
   r = await call('effect_size', { from: 'means', m1: 1 });
   assert.ok(r.isError && /give m2, sd1, sd2/.test(r.text));

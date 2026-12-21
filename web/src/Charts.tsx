@@ -7,8 +7,8 @@ import { testInfo } from '../../core/tests.ts';
 import { t } from './i18n.ts';
 
 const W = 560;
-const H = 270;
-const M = { l: 48, r: 16, t: 26, b: 40 };
+const H = 290;
+const M = { l: 48, r: 16, t: 26, b: 58 };
 const INK = '#1c1c1e';
 const GRID = '#ececea';
 const BLUE = '#1f5fbf';
@@ -60,7 +60,7 @@ function Frame({ xs, ys, xlabel, ylabel, children }: { xs: [number, number]; ys:
       ))}
       <line x1={M.l} x2={W - M.r} y1={H - M.b} y2={H - M.b} stroke={INK} />
       <line x1={M.l} x2={M.l} y1={M.t} y2={H - M.b} stroke={INK} />
-      <text x={(M.l + W - M.r) / 2} y={H - 6} textAnchor="middle" fontSize={11.5} fill={INK}>
+      <text x={(M.l + W - M.r) / 2} y={H - M.b + 32} textAnchor="middle" fontSize={11.5} fill={INK}>
         {xlabel}
       </text>
       <text x={12} y={(M.t + H - M.b) / 2} textAnchor="middle" fontSize={11.5} fill={INK} transform={`rotate(-90 12 ${(M.t + H - M.b) / 2})`}>
@@ -79,7 +79,16 @@ function Frame({ xs, ys, xlabel, ylabel, children }: { xs: [number, number]; ys:
 const path = (pts: [number, number][], X: (v: number) => number, Y: (v: number) => number) => pts.map(([x, y], i) => `${i ? 'L' : 'M'}${X(x).toFixed(2)},${Y(y).toFixed(2)}`).join('');
 
 /** Power against sample size, with the target power and the result marked. */
-export const PowerChart = forwardRef<SVGSVGElement, { result: Result; by: 'n' | 'effect' }>(function PowerChart({ result, by }, ref) {
+function Caption({ text }: { text?: string }) {
+  if (!text) return null;
+  return (
+    <text x={8} y={H - 6} fontSize={10} fill="#8a8a90">
+      {text}
+    </text>
+  );
+}
+
+export const PowerChart = forwardRef<SVGSVGElement, { result: Result; by: 'n' | 'effect'; caption?: string }>(function PowerChart({ result, by, caption }, ref) {
   const inp = result.inputs;
   const data = useMemo(() => {
     const e = result.effect;
@@ -122,12 +131,13 @@ export const PowerChart = forwardRef<SVGSVGElement, { result: Result; by: 'n' | 
           </>
         )}
       </Frame>
+      <Caption text={caption} />
     </svg>
   );
 });
 
 /** Densities of the test statistic under H0 (central) and H1 (noncentral), rejection region shaded. */
-export const DistChart = forwardRef<SVGSVGElement, { result: Result }>(function DistChart({ result }, ref) {
+export const DistChart = forwardRef<SVGSVGElement, { result: Result; caption?: string }>(function DistChart({ result, caption }, ref) {
   const inp = result.inputs;
   const n = result.sizes.n1;
   const pt = result.point;
@@ -190,6 +200,7 @@ export const DistChart = forwardRef<SVGSVGElement, { result: Result }>(function 
           {t('h1')} ({t('power')})
         </text>
       </g>
+      <Caption text={caption} />
     </svg>
   );
 });

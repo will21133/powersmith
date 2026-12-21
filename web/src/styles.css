@@ -1577,3 +1577,41 @@ svg.chart {
   color: var(--accent);
   border-color: var(--accent-sel);
 }
+
+.input.bad {
+  border-color: var(--danger);
+  background: #fdf4f3;
+}
+.toasts {
+  bottom: auto;
+  top: 60px;
+}
+.calc {
+  grid-template-columns: minmax(320px, 380px) minmax(0, 1fr);
+}
+.effect-form .row {
+  grid-template-columns: 1fr;
+  gap: 3px;
+}
+.effect-form .row-label {
+  white-space: normal;
+}
+pre.protocol {
+  margin: 4px 0 10px;
+  font-family: ui-monospace, 'SF Mono', Menlo, Consolas, monospace;
+  font-size: 12px;
+  line-height: 1.55;
+  white-space: pre-wrap;
+  user-select: text;
+}
+
+.chart-head {
+  flex-wrap: wrap;
+}
+.calc {
+  grid-template-columns: minmax(300px, 350px) minmax(0, 1fr);
+}
+.chart-head .segmented button {
+  padding: 0 9px;
+  font-size: 12px;
+}

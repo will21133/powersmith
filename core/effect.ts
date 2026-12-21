@@ -43,6 +43,18 @@ export function fFromMeans(means: number[], sd: number, sizes?: number[]): numbe
   return sigmaM / sd;
 }
 
+/**
+ * f for G*Power's repeated measures definition from a partial η² reported by SPSS (or similar) for a
+ * repeated measures design, where the error term already reflects the correlation ρ among the m measures:
+ * within factor and interaction f² = f²_SPSS · (m − 1)(1 − ρ) / m; between factor f² = f²_SPSS · (1 + (m − 1)ρ) / m.
+ */
+export function fFromRepeatedEta2(eta2: number, kind: 'within' | 'between', m: number, rho: number): number {
+  const fs = fFromEta2(eta2);
+  need(m >= 2 && rho > -1 && rho < 1, 'Give the number of measurements (at least 2) and their correlation.', '请填写测量次数（至少 2）和测量间的相关。');
+  const k = kind === 'within' ? ((m - 1) * (1 - rho)) / m : (1 + (m - 1) * rho) / m;
+  return fs * Math.sqrt(k);
+}
+
 /** f from η² (or partial η²): f = √(η² / (1 − η²)). */
 export function fFromEta2(eta2: number): number {
   need(eta2 >= 0 && eta2 < 1, 'η² must be at least 0 and below 1.', 'η² 必须不小于 0 且小于 1。');
@@ -111,9 +123,10 @@ export function dFromOddsRatio(or: number): number {
 /** Words for an effect size relative to Cohen's conventions. */
 export function sizeWord(value: number, conv: [number, number, number] | null): { en: string; zh: string } | null {
   if (!conv) return null;
-  const v = Math.abs(value);
-  if (v < conv[0] * 0.75) return { en: 'very small', zh: '很小' };
-  if (v < (conv[0] + conv[1]) / 2) return { en: 'small', zh: '小' };
-  if (v < (conv[1] + conv[2]) / 2) return { en: 'medium', zh: '中等' };
+  // The largest of Cohen's benchmarks the value reaches (d = 0.38 is "small", not "medium")
+  const v = Math.abs(value) + 1e-12;
+  if (v < conv[0]) return { en: 'below small', zh: '小于“小”' };
+  if (v < conv[1]) return { en: 'small', zh: '小' };
+  if (v < conv[2]) return { en: 'medium', zh: '中等' };
   return { en: 'large', zh: '大' };
 }

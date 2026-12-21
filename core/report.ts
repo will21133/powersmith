@@ -22,6 +22,7 @@ const effectText = (r: Result) => {
       return `p₁ = ${p(e, 3)} vs p₂ = ${p(r.inputs.p0, 3)}`;
     case 'reg_r2':
     case 'reg_increase':
+    case 'reg_coef':
       return `f² = ${num(e, 3)}`;
     default:
       return `${info.effect.symbol} = ${num(e)}`;
@@ -43,6 +44,8 @@ const NAMES: Record<Result['inputs']['test'], [string, string]> = {
   rm_interaction: ['repeated measures ANOVA (within × between interaction)', '重复测量方差分析（组内 × 组间交互）'],
   reg_r2: ['multiple regression (test of R² = 0)', '多元回归（检验 R² = 0）'],
   reg_increase: ['multiple regression (test of an R² increase)', '多元回归（检验 R² 增量）'],
+  reg_coef: ['multiple regression (t test of a single coefficient)', '多元回归（单个回归系数的 t 检验）'],
+  ancova: ['ANCOVA (main effect or interaction)', '协方差分析（主效应或交互作用）'],
   chisq: ['χ² test', 'χ² 检验'],
   prop_one: ['exact binomial test of one proportion', '单样本比例的精确二项检验'],
   prop_two: ['z test of two independent proportions', '两独立样本比例的 z 检验'],
@@ -50,7 +53,9 @@ const NAMES: Record<Result['inputs']['test'], [string, string]> = {
 
 function designText(r: Result, zh: boolean): string {
   const i = r.inputs;
-  const tails = i.test === 'chisq' || i.test.startsWith('anova') || i.test.startsWith('rm_') || i.test.startsWith('reg_') ? '' : zh ? (i.tails === 2 ? '双侧' : '单侧') : i.tails === 2 ? 'two-tailed ' : 'one-tailed ';
+  const noTails = i.test === 'chisq' || i.test === 'ancova' || i.test.startsWith('anova') || i.test.startsWith('rm_') || i.test === 'reg_r2' || i.test === 'reg_increase';
+  // Chinese: a space between Chinese and a following Latin or Greek word (双侧 Pearson)
+  const tails = noTails ? '' : zh ? (i.tails === 2 ? '双侧' : '单侧') + (/^[A-Za-zχα-ω]/.test(NAMES[i.test][1]) ? ' ' : '') : i.tails === 2 ? 'two-tailed ' : 'one-tailed ';
   const name = NAMES[i.test][zh ? 1 : 0];
   const extra: string[] = [];
   if (i.test === 'anova1' || i.test === 'anova_fixed' || i.test.startsWith('rm_')) extra.push(zh ? `${i.groups} 组` : `${i.groups} group${i.groups > 1 ? 's' : ''}`);
@@ -60,6 +65,7 @@ function designText(r: Result, zh: boolean): string {
     extra.push(zh ? `测量间相关 ${p(i.corr)}` : `correlation among measures = ${p(i.corr)}`);
     if (i.test !== 'rm_between') extra.push(zh ? `非球形校正 ε = ${p(i.epsilon)}` : `nonsphericity correction ε = ${p(i.epsilon)}`);
   }
+  if (i.test === 'ancova') extra.push(zh ? `${i.groups} 组，分子自由度 ${i.df}，${i.covariates} 个协变量` : `${i.groups} groups, numerator df = ${i.df}, ${i.covariates} covariate${i.covariates > 1 ? 's' : ''}`);
   if (i.test.startsWith('reg_')) extra.push(zh ? `共 ${i.predictors} 个预测变量${i.test === 'reg_increase' ? `，检验其中 ${i.tested} 个` : ''}` : `${i.predictors} predictors${i.test === 'reg_increase' ? `, ${i.tested} tested` : ''}`);
   if (i.test === 'chisq') extra.push(`df = ${i.df}`);
   if (twoGroup(i.test) && i.ratio !== 1) extra.push(zh ? `分配比例 n₂/n₁ = ${i.ratio}` : `allocation ratio n₂/n₁ = ${i.ratio}`);
@@ -82,6 +88,74 @@ function sizeText(r: Result, zh: boolean): string {
   return zh ? `样本量 N = ${s.total}` : `a sample size of N = ${s.total}`;
 }
 
+/** A space after 对 when the design name starts with a Latin or Greek letter. */
+const zs = (s: string) => (/^[A-Za-zχα-ω]/.test(s) ? ` ${s}` : s);
+
+/** All inputs and outputs, like G*Power's protocol, for an appendix or a lab notebook. */
+export function protocolText(r: Result, lang: 'en' | 'zh', version: string): string {
+  const zh = lang === 'zh';
+  const i = r.inputs;
+  const info = testInfo(i.test);
+  const L = (en: string, cn: string) => (zh ? cn : en);
+  const kind = { apriori: L('A priori: compute required sample size', '先验：计算所需样本量'), posthoc: L('Post hoc: compute achieved power', '事后：计算功效'), sensitivity: L('Sensitivity: compute required effect size', '敏感性：计算可检测的效应量') }[i.analysis];
+  const rows: [string, string][] = [];
+  rows.push([L('Test', '检验'), `${zh ? info.zh : info.en}`]);
+  rows.push([L('Analysis', '分析'), kind]);
+  const inputs: [string, string][] = [];
+  if (info.params.includes('tails')) inputs.push([L('Tails', '尾数'), i.tails === 2 ? L('Two', '双侧') : L('One', '单侧')]);
+  if (i.analysis !== 'sensitivity') inputs.push([`${L('Effect size', '效应量')} ${info.effect.symbol}`, String(i.effect)]);
+  inputs.push(['α', String(i.alpha)]);
+  if (i.analysis !== 'posthoc') inputs.push([L('Power (1 − β)', '功效（1 − β）'), String(i.power)]);
+  if (i.analysis !== 'apriori') inputs.push([twoGroup(i.test) ? 'n₁' : 'N', String(i.n)]);
+  const P: Record<string, [string, string, number | string]> = {
+    ratio: ['Allocation ratio n₂/n₁', '分配比例 n₂/n₁', i.ratio],
+    groups: ['Number of groups', '组数', i.groups],
+    df: [i.test === 'chisq' ? 'df' : 'Numerator df', i.test === 'chisq' ? '自由度' : '分子自由度', i.df],
+    measurements: ['Number of measurements', '测量次数', i.measurements],
+    corr: ['Correlation among measures', '测量间相关', i.corr],
+    epsilon: ['Nonsphericity correction ε', '非球形校正 ε', i.epsilon],
+    predictors: ['Number of predictors', '预测变量个数', i.predictors],
+    tested: ['Predictors tested', '被检验的预测变量', i.tested],
+    covariates: ['Number of covariates', '协变量个数', i.covariates],
+    p0: [i.test === 'prop_one' ? 'p₀' : 'p₂', i.test === 'prop_one' ? 'p₀' : 'p₂', i.p0],
+    parent: ['Parent distribution', '母体分布', i.parent],
+    rho0: ['ρ₀ (H0)', 'ρ₀（H0）', i.rho0],
+  };
+  for (const k of info.params) if (k !== 'tails' && P[k]) inputs.push([zh ? P[k][1] : P[k][0], String(P[k][2])]);
+  const pt = r.point;
+  const out: [string, string][] = [];
+  if (pt.ncp !== undefined) out.push([L(pt.stat === 't' ? 'Noncentrality parameter δ' : 'Noncentrality parameter λ', pt.stat === 't' ? '非中心参数 δ' : '非中心参数 λ'), pt.ncp.toFixed(6)]);
+  out.push([L(`Critical ${pt.stat}`, `临界 ${pt.stat}`), pt.critical.map((c) => (pt.stat === 'x' ? String(c) : c.toFixed(6))).join(', ')]);
+  if (pt.df) out.push([L('Degrees of freedom', '自由度'), pt.df.filter((v) => v !== undefined).map((v) => (Number.isInteger(v) ? String(v) : v!.toFixed(4))).join(', ')]);
+  if (i.analysis === 'sensitivity') out.push([`${L('Effect size', '效应量')} ${info.effect.symbol}`, r.effect.toFixed(6)]);
+  if (r.sizes.n2 !== undefined) {
+    out.push(['n₁', String(r.sizes.n1)]);
+    out.push(['n₂', String(r.sizes.n2)]);
+  }
+  out.push([L('Total sample size', '总样本量'), String(r.sizes.total)]);
+  out.push([i.analysis === 'apriori' ? L('Actual power', '实际功效') : L('Power (1 − β)', '功效（1 − β）'), r.power.toFixed(7)]);
+  if (r.recruit) out.push([L(`To recruit (dropout ${Math.round(i.dropout * 100)}%)`, `需招募（流失率 ${Math.round(i.dropout * 100)}%）`), r.recruit.n2 !== undefined ? `${r.recruit.n1} + ${r.recruit.n2} = ${r.recruit.total}` : String(r.recruit.total)]);
+  const w = Math.max(...[...rows, ...inputs, ...out].map(([k]) => k.length));
+  const fmtRows = (xs: [string, string][]) => xs.map(([k, v]) => `  ${k.padEnd(w)}  ${v}`).join('\n');
+  return [
+    `Powersmith ${version}`,
+    ...rows.map(([k, v]) => `${k}: ${v}`),
+    L('Input:', '输入：'),
+    fmtRows(inputs),
+    L('Output:', '输出：'),
+    fmtRows(out),
+  ].join('\n');
+}
+
+function dropoutText(r: Result, zh: boolean): string {
+  const rc = r.recruit;
+  if (!rc) return '';
+  const pct = Math.round(r.inputs.dropout * 100);
+  if (rc.n2 !== undefined) return zh ? `考虑到约 ${pct}% 的流失，计划招募 ${rc.total} 人（第 1 组 ${rc.n1} 人，第 2 组 ${rc.n2} 人）。` : ` Allowing for ${pct}% dropout, ${rc.total} participants will be recruited (n₁ = ${rc.n1}, n₂ = ${rc.n2}).`;
+  const per = (r.inputs.test === 'anova1' || r.inputs.test === 'anova_fixed' || r.inputs.test.startsWith('rm_')) && r.inputs.groups > 1 ? rc.total / r.inputs.groups : 0;
+  return zh ? `考虑到约 ${pct}% 的流失，计划招募 ${rc.total} 人${per ? `（每组 ${per} 人）` : ''}。` : ` Allowing for ${pct}% dropout, ${rc.total} participants will be recruited${per ? ` (${per} per group)` : ''}.`;
+}
+
 export function reportText(r: Result, lang: 'en' | 'zh', version: string): string {
   const zh = lang === 'zh';
   const i = r.inputs;
@@ -89,15 +163,15 @@ export function reportText(r: Result, lang: 'en' | 'zh', version: string): strin
   const design = designText(r, zh);
   if (i.analysis === 'apriori') {
     return zh
-      ? `使用 ${tool} 对${design}进行先验功效分析。设 α = ${p(i.alpha)}、目标功效为 ${p(i.power)}、预期效应量 ${effectText(r)}，所需${sizeText(r, true)}，实际功效为 ${p(r.power, 3)}。`
-      : `An a priori power analysis was conducted in ${tool} for a ${design}. With α = ${p(i.alpha)}, a target power of ${p(i.power)} and an expected effect size of ${effectText(r)}, ${sizeText(r, false)} is required, giving an actual power of ${p(r.power, 3)}.`;
+      ? `使用 ${tool} 对${zs(design)}进行先验功效分析。设 α = ${p(i.alpha)}、目标功效为 ${p(i.power)}、预期效应量 ${effectText(r)}，所需${sizeText(r, true)}，实际功效为 ${p(r.power, 3)}。${dropoutText(r, true)}`
+      : `An a priori power analysis was conducted in ${tool} for a ${design}. With α = ${p(i.alpha)}, a target power of ${p(i.power)} and an expected effect size of ${effectText(r)}, ${sizeText(r, false)} is required, giving an actual power of ${p(r.power, 3)}.${dropoutText(r, false)}`;
   }
   if (i.analysis === 'posthoc') {
     return zh
-      ? `使用 ${tool} 对${design}进行事后功效分析。在${sizeText(r, true)}、α = ${p(i.alpha)} 的条件下，检测效应量 ${effectText(r)} 的功效为 ${p(r.power, 3)}。`
-      : `A post hoc power analysis in ${tool} for a ${design} showed that, with ${sizeText(r, false)} and α = ${p(i.alpha)}, the power to detect an effect of ${effectText(r)} was ${p(r.power, 3)}.`;
+      ? `使用 ${tool} 对${zs(design)}进行功效分析。在${sizeText(r, true)}、α = ${p(i.alpha)} 的条件下，检测效应量 ${effectText(r)} 的功效为 ${p(r.power, 3)}。`
+      : `A power analysis in ${tool} for a ${design} showed that, with ${sizeText(r, false)} and α = ${p(i.alpha)}, the power to detect an effect of ${effectText(r)} is ${p(r.power, 3)}.`;
   }
   return zh
-    ? `使用 ${tool} 对${design}进行敏感性分析。在${sizeText(r, true)}、α = ${p(i.alpha)} 的条件下，以 ${p(i.power)} 的功效可检测到的最小效应量为 ${effectText(r)}。`
+    ? `使用 ${tool} 对${zs(design)}进行敏感性分析。在${sizeText(r, true)}、α = ${p(i.alpha)} 的条件下，以 ${p(i.power)} 的功效可检测到的最小效应量为 ${effectText(r)}。`
     : `A sensitivity analysis in ${tool} for a ${design} showed that, with ${sizeText(r, false)} and α = ${p(i.alpha)}, the smallest effect detectable with a power of ${p(i.power)} is ${effectText(r)}.`;
 }

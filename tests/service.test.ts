@@ -3,7 +3,8 @@ import { test, before, after } from 'node:test';
 import assert from 'node:assert/strict';
 import { mkdtempSync, rmSync, writeFileSync, readdirSync, readFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
-import { join } from 'node:path';
+import { join, dirname } from 'node:path';
+import { fileURLToPath } from 'node:url';
 import type { AddressInfo } from 'node:net';
 import { Store } from '../app/store.ts';
 import { emptyProject } from '../core/model.ts';
@@ -67,8 +68,8 @@ test('HTTP: create, change, list and export a calculation', async () => {
   assert.match(readFileSync(rep.path, 'utf8'), /total sample size of N = 180 \(45 per group\)/);
   r = await json('POST', '/api/export', { kind: 'csv', inputs: { test: 't_ind', effect: 0.5 }, lang: 'en' });
   const csv = readFileSync((await r.json()).path, 'utf8');
-  assert.match(csv, /^﻿n,total_N,power\r\n/);
-  assert.match(csv, /\r\n64,128,0\.8014\d\d\r\n/);
+  assert.match(csv, /^﻿n1,n2,total_N,power\r\n/);
+  assert.match(csv, /\r\n64,64,128,0\.8014\d\d\r\n/);
   r = await json('POST', '/api/export', { kind: 'svg', svg: '<svg xmlns="http://www.w3.org/2000/svg"><rect/></svg>', lang: 'en' });
   assert.equal(r.status, 200);
   r = await json('POST', '/api/export', { kind: 'svg', svg: '<svg onload="alert(1)"></svg>', lang: 'en' });
@@ -102,4 +103,10 @@ test('HTTP security: host, origin and content type checks', async () => {
   assert.equal(r.status, 404);
   r = await json('POST', '/api/reveal', { path: '/etc/passwd' });
   assert.equal(r.status, 400);
+});
+
+test('every change request from the interface sends JSON (the service refuses anything else)', () => {
+  const src = readFileSync(join(dirname(fileURLToPath(import.meta.url)), '..', 'web', 'src', 'api.ts'), 'utf8');
+  const calls = [...src.matchAll(/req<[^>]*>\('(POST|PUT|PATCH|DELETE)',\s*(`[^`]*`|'[^']*')\s*\)/g)];
+  assert.deepEqual(calls.map((m) => `${m[1]} ${m[2]}`), [], 'requests without a body');
 });

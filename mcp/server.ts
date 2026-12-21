@@ -24,7 +24,7 @@ export function createMcpServer(store: Store): McpServer {
   const ok = (data: unknown) => ({ content: [{ type: 'text' as const, text: typeof data === 'string' ? data : JSON.stringify(data, null, 1) }] });
   const fail = (e: unknown) => {
     const err = asUserError(e);
-    return { isError: true, content: [{ type: 'text' as const, text: err instanceof UserError ? err.message : `Unexpected error: ${(err as Error)?.message ?? err}` }] };
+    return { isError: true, content: [{ type: 'text' as const, text: err instanceof UserError ? (err.message === 'Project not found.' ? 'Calculation not found. Call list_saved to see the ids.' : err.message) : `Unexpected error: ${(err as Error)?.message ?? err}` }] };
   };
   const wrap =
     <A,>(fn: (a: A) => Promise<unknown> | unknown) =>
@@ -43,22 +43,63 @@ export function createMcpServer(store: Store): McpServer {
     alpha: z.number().optional().describe('Default 0.05'),
     power: z.number().optional().describe('Target power (default 0.80)'),
     tails: z.union([z.literal(1), z.literal(2)]).optional().describe('Default 2'),
-    n: z.number().optional().describe('Sample size for posthoc and sensitivity: per group for two-group tests (t_ind, wmw, prop_two), otherwise total'),
+    n: z.number().optional().describe('Sample size for posthoc and sensitivity: for two-group tests (t_ind, wmw, prop_two) this is n1, the first group (n2 = ratio × n1); otherwise the total N'),
     ratio: z.number().optional().describe('Two-group tests: n2 / n1 (default 1)'),
     groups: z.number().optional().describe('ANOVA and repeated measures: number of groups (default 3)'),
-    df: z.number().optional().describe('anova_fixed: numerator df of the effect; chisq: df of the test'),
+    df: z.number().optional().describe('anova_fixed and ancova: numerator df of the effect (e.g. groups − 1 for a main effect); chisq: df of the test'),
     measurements: z.number().optional().describe('Repeated measures: number of measurements (default 3)'),
     corr: z.number().optional().describe('Repeated measures: correlation among measures (default 0.5)'),
     epsilon: z.number().optional().describe('Repeated measures: nonsphericity correction ε (default 1)'),
     predictors: z.number().optional().describe('Regression: total number of predictors'),
     tested: z.number().optional().describe('reg_increase: number of predictors tested'),
+    covariates: z.number().optional().describe('ancova: number of covariates'),
     p0: z.number().optional().describe('prop_one: proportion under H0; prop_two: proportion in group 2'),
     parent: z.enum(['normal', 'logistic', 'laplace', 'min_are']).optional().describe('Rank tests: parent distribution (default normal)'),
     rho0: z.number().optional().describe('Correlation under H0 (default 0)'),
+    dropout_rate: z.number().min(0).max(0.9).optional().describe('Expected dropout, e.g. 0.15: adds the numbers to recruit (and is saved with the calculation)'),
   };
   type Raw = Partial<Inputs> & { test: Inputs['test'] };
-  const parse = (a: Record<string, unknown>): Inputs => {
-    const clean = Object.fromEntries(Object.entries(a).filter(([k, v]) => k in inputShape && v !== undefined));
+  /** Inputs that must be given for this test and analysis (no silent defaults for these). */
+  const required = (a: Record<string, unknown>, by?: 'n' | 'effect'): string[] => {
+    const t = a.test as Inputs['test'];
+    const an = (a.analysis as string) ?? 'apriori';
+    const need: string[] = [];
+    if (by === 'n') need.push('effect');
+    else if (by === 'effect') need.push('n');
+    else {
+      if (an !== 'sensitivity') need.push('effect');
+      if (an !== 'apriori') need.push('n');
+    }
+    if (['anova1', 'anova_fixed', 'ancova', 'rm_within', 'rm_between', 'rm_interaction'].includes(t)) need.push('groups');
+    if (t === 'chisq' || t === 'anova_fixed' || t === 'ancova') need.push('df');
+    if (t === 'ancova') need.push('covariates');
+    if (t.startsWith('rm_')) need.push('measurements');
+    if (t.startsWith('reg_')) need.push('predictors');
+    if (t === 'reg_increase') need.push('tested');
+    if (t === 'prop_one' || t === 'prop_two') need.push('p0');
+    return need.filter((k) => a[k] === undefined);
+  };
+  /** Defaults that were used for inputs the caller left out, so the assistant can state them. */
+  const assumed = (a: Record<string, unknown>, inp: Inputs): string[] => {
+    const out: string[] = [];
+    const info = testInfo(inp.test);
+    if (a.alpha === undefined) out.push(`α = ${inp.alpha}`);
+    if (a.power === undefined && inp.analysis !== 'posthoc') out.push(`power = ${inp.power}`);
+    if (a.tails === undefined && info.params.includes('tails')) out.push('two-tailed');
+    if (a.ratio === undefined && info.params.includes('ratio')) out.push('equal group sizes');
+    if (a.corr === undefined && info.params.includes('corr')) out.push(`correlation among measures = ${inp.corr}`);
+    if (a.epsilon === undefined && info.params.includes('epsilon')) out.push('sphericity (ε = 1)');
+    if (a.parent === undefined && info.params.includes('parent')) out.push('normal parent distribution');
+    if (a.rho0 === undefined && info.params.includes('rho0')) out.push('ρ₀ = 0');
+    return out;
+  };
+  const parse = (a: Record<string, unknown>, by?: 'n' | 'effect'): Inputs => {
+    const miss = required(a, by);
+    if (miss.length) throw new UserError(`Give ${miss.join(', ')} for ${a.test} (${(a.analysis as string) ?? 'apriori'}). Powersmith does not guess these.`);
+    const props = [a.effect, a.p0].filter((v) => typeof v === 'number') as number[];
+    if ((a.test === 'prop_one' || a.test === 'prop_two') && props.some((v) => v > 1 && v <= 100)) throw new UserError('Proportions are between 0 and 1: for 35 %, give 0.35.');
+    const clean = Object.fromEntries(Object.entries(a).filter(([k, v]) => k in inputShape && k !== 'dropout_rate' && v !== undefined));
+    if (a.dropout_rate !== undefined) clean.dropout = a.dropout_rate;
     const r = inputsSchema.safeParse(clean);
     if (!r.success) {
       const i = r.error.issues[0];
@@ -66,8 +107,14 @@ export function createMcpServer(store: Store): McpServer {
     }
     return r.data as Inputs;
   };
+  /** Only the inputs that matter for this test. */
+  const relevant = (inp: Inputs) => {
+    const info = testInfo(inp.test);
+    const keep = new Set<string>(['test', 'analysis', 'alpha', ...info.params, ...(inp.analysis !== 'sensitivity' ? ['effect'] : []), ...(inp.analysis !== 'posthoc' ? ['power'] : []), ...(inp.analysis !== 'apriori' ? ['n'] : []), ...(inp.dropout ? ['dropout'] : [])]);
+    return Object.fromEntries(Object.entries(inp).filter(([k]) => keep.has(k)));
+  };
 
-  const summary = (r: Result, lang: 'en' | 'zh' = 'en', dropout?: number) => {
+  const summary = (r: Result, lang: 'en' | 'zh' = 'en', assumptions: string[] = []) => {
     const info = testInfo(r.inputs.test);
     const s = r.sizes;
     const out: Record<string, unknown> = {
@@ -81,14 +128,18 @@ export function createMcpServer(store: Store): McpServer {
       critical: { [r.point.stat]: r.point.critical.map((v) => Number(v.toPrecision(6))) },
       ...(r.point.df ? { df: r.point.df.filter((v) => v !== undefined).map((v) => Number(v!.toPrecision(6))) } : {}),
       ...(r.point.ncp !== undefined ? { noncentrality: Number(r.point.ncp.toPrecision(6)) } : {}),
+      ...(assumptions.length ? { assumed: assumptions } : {}),
       notes: r.notes.map((n) => n.en),
+      ...(r.inputs.test.startsWith('rm_')
+        ? { effect_size_note: 'f here follows G*Power\'s definition (variance of the means / within-cell SD, without the correlation among measures). A partial η² from SPSS for a repeated measures design already reflects that correlation: convert it with effect_size from "eta2" with design and measurements/corr given, not with the plain η² formula.' }
+        : {}),
       report_text: reportText(r, lang, APP_VERSION),
     };
-    if (dropout !== undefined && dropout > 0) {
-      const factor = 1 / (1 - dropout);
-      out.with_dropout = twoGroup(r.inputs.test)
-        ? { dropout_rate: dropout, recruit_n1: Math.ceil(s.n1 * factor), recruit_n2: Math.ceil(s.n2! * factor), recruit_total: Math.ceil(s.n1 * factor) + Math.ceil(s.n2! * factor) }
-        : { dropout_rate: dropout, recruit_total: Math.ceil(s.total * factor) };
+    if (r.recruit) {
+      const rc = r.recruit;
+      out.with_dropout = rc.n2 !== undefined
+        ? { dropout_rate: r.inputs.dropout, recruit_n1: rc.n1, recruit_n2: rc.n2, recruit_total: rc.total }
+        : { dropout_rate: r.inputs.dropout, recruit_total: rc.total, ...(r.inputs.groups > 1 && ['anova1', 'anova_fixed', 'rm_within', 'rm_between', 'rm_interaction'].includes(r.inputs.test) ? { recruit_per_group: rc.total / r.inputs.groups } : {}) };
     }
     return out;
   };
@@ -111,10 +162,13 @@ export function createMcpServer(store: Store): McpServer {
     {
       title: 'Calculate',
       description: `Power analysis. A priori: the sample size needed for the target power; post hoc: the power at a given n; sensitivity: the smallest effect detectable at n with the target power. Returns sizes, achieved power, critical value, df, noncentrality, notes and a ready-to-use report paragraph (APA style). dropout_rate inflates the sample to recruit.\n\nTests:\n${TEST_LIST}`,
-      inputSchema: { ...inputShape, dropout_rate: z.number().min(0).max(0.9).optional().describe('Expected dropout, e.g. 0.15'), language: z.enum(['en', 'zh']).optional().describe('Language of report_text') },
+      inputSchema: { ...inputShape, language: z.enum(['en', 'zh']).optional().describe('Language of report_text') },
       annotations: { readOnlyHint: true },
     },
-    wrap((a: Raw & { dropout_rate?: number; language?: 'en' | 'zh' }) => summary(calculate(parse(a as Record<string, unknown>)), a.language, a.dropout_rate)),
+    wrap((a: Raw & { language?: 'en' | 'zh' }) => {
+      const inp = parse(a as Record<string, unknown>);
+      return summary(calculate(inp), a.language, assumed(a as Record<string, unknown>, inp));
+    }),
   );
 
   server.registerTool(
@@ -126,7 +180,7 @@ export function createMcpServer(store: Store): McpServer {
       annotations: { readOnlyHint: true },
     },
     wrap((a: Raw & { by: 'n' | 'effect'; from: number; to: number; points?: number }) => {
-      const inp = parse(a as Record<string, unknown>);
+      const inp = parse(a as Record<string, unknown>, a.by);
       if (!(a.to > a.from)) throw new UserError('"to" must be larger than "from".');
       if (a.by === 'n') {
         calculate({ ...inp, analysis: 'posthoc', n: Math.max(2, Math.round(a.from)) });
@@ -161,6 +215,9 @@ export function createMcpServer(store: Store): McpServer {
         sd: z.number().optional(),
         sizes: z.array(z.number()).optional(),
         eta2: z.number().optional(),
+        design: z.enum(['within', 'between', 'interaction']).optional().describe('eta2 from a repeated measures analysis (e.g. SPSS partial η²): which effect it is for; give measurements and corr too'),
+        measurements: z.number().optional(),
+        corr: z.number().optional(),
         r2: z.number().optional(),
         r2_reduced: z.number().optional(),
         p0: z.array(z.number()).optional(),
@@ -198,8 +255,23 @@ export function createMcpServer(store: Store): McpServer {
         }
         case 'eta2': {
           need('eta2');
+          if (a.design) {
+            need('measurements', 'corr');
+            const f = E.fFromRepeatedEta2(a.eta2, a.design === 'between' ? 'between' : 'within', a.measurements, a.corr);
+            return {
+              f,
+              size: label(f, [0.1, 0.25, 0.4]),
+              note: `Converted from a repeated measures partial η² (whose error term already includes the correlation ${a.corr} among ${a.measurements} measures) to the f that rm_${a.design} expects. Use the same corr in calculate.`,
+              use_with: `rm_${a.design}`,
+            };
+          }
           const f = E.fFromEta2(a.eta2);
-          return { f, size: label(f, [0.1, 0.25, 0.4]), note: 'For repeated measures, G*Power by default expects f computed as here from partial η² of the design.', use_with: 'anova1, anova_fixed, rm_*' };
+          return {
+            f,
+            size: label(f, [0.1, 0.25, 0.4]),
+            note: 'f = √(η²/(1 − η²)): right for between-subjects designs. For a partial η² from a repeated measures analysis, give design, measurements and corr to convert it.',
+            use_with: 'anova1, anova_fixed (and rm_* only if η² describes the effect without the repeated-measures correlation)',
+          };
         }
         case 'r2': {
           need('r2');
@@ -208,6 +280,7 @@ export function createMcpServer(store: Store): McpServer {
         }
         case 'proportions': {
           need('p0', 'p1');
+          if ([...a.p0, ...a.p1].some((v: number) => v > 1)) throw new UserError('Proportions are between 0 and 1 and add up to 1: for 35 %, 25 %, … give 0.35, 0.25, ….');
           const w = E.wFromProportions(a.p0, a.p1);
           return { w, size: label(w, [0.1, 0.3, 0.5]), df: a.p0.length - 1, use_with: 'chisq (goodness of fit)' };
         }
@@ -245,15 +318,27 @@ export function createMcpServer(store: Store): McpServer {
       const inputs = parse(a as Record<string, unknown>);
       calculate(inputs);
       const p: Project = { ...emptyProject(a.name), notes: a.notes ?? '', inputs };
+      const r = calculate(inputs);
       const id = store.create(p);
-      return { id, name: p.name, saved_in: store.root };
+      return { id, name: p.name, sample_size: r.sizes.total, power: Number(r.power.toFixed(4)), ...(r.recruit ? { recruit_total: r.recruit.total } : {}), saved_in: store.root };
     }),
   );
 
   server.registerTool(
     'list_saved',
     { title: 'List saved calculations', description: 'Saved calculations, most recent first.', inputSchema: {}, annotations: { readOnlyHint: true } },
-    wrap(() => store.list().map((p) => ({ id: p.id, name: p.name, test: p.test, analysis: p.analysis, modified: new Date(p.modified).toISOString() }))),
+    wrap(() =>
+      store.list().map((p) => {
+        let result: Record<string, unknown> = {};
+        try {
+          const r = calculate(store.read(p.id).inputs);
+          result = { total_n: r.sizes.total, power: Number(r.power.toFixed(4)), ...(r.inputs.analysis === 'sensitivity' ? { effect: Number(r.effect.toPrecision(4)) } : {}), ...(r.recruit ? { recruit_total: r.recruit.total } : {}) };
+        } catch (e) {
+          result = { error: (asUserError(e) as Error).message };
+        }
+        return { id: p.id, name: p.name, test: p.test, analysis: p.analysis, ...result, modified: new Date(p.modified).toISOString() };
+      }),
+    ),
   );
 
   server.registerTool(
@@ -261,7 +346,7 @@ export function createMcpServer(store: Store): McpServer {
     { title: 'Get saved calculation', description: 'A saved calculation with its inputs, recomputed result and note.', inputSchema: { id: z.string() }, annotations: { readOnlyHint: true } },
     wrap(({ id }: { id: string }) => {
       const p = store.read(id);
-      return { id, name: p.name, notes: p.notes, inputs: p.inputs, result: summary(calculate(p.inputs)) };
+      return { id, name: p.name, notes: p.notes, inputs: relevant(p.inputs), result: summary(calculate(p.inputs)) };
     }),
   );
 

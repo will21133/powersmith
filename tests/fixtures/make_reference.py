@@ -59,4 +59,12 @@ def prop2(n1, n2, p1, p2, alpha, tails):
     return float(stats.norm.cdf((d - z*se0)/se1) + (stats.norm.cdf((-d - z*se0)/se1) if tails == 2 else 0))
 for n1, n2, p1, p2 in [(170, 170, 0.65, 0.5), (100, 200, 0.3, 0.2)]:
     ref.append({"in": {"test": "prop_two", "analysis": "posthoc", "n": n1, "ratio": n2/n1, "effect": p1, "p0": p2}, "power": prop2(n1, n2, p1, p2, 0.05, 2)})
+# One regression coefficient (t test): delta = sqrt(f2 * N), df = N - p - 1
+for N, p, f2, tails in [(55, 5, 0.15, 2), (120, 8, 0.05, 1)]:
+    ref.append({"in": {"test": "reg_coef", "analysis": "posthoc", "n": N, "predictors": p, "effect": f2, "tails": tails}, "power": float(t_power(N - p - 1, math.sqrt(f2 * N), 0.05, tails))})
+# ANCOVA: lambda = f^2 N, df = (df, N - groups - covariates)
+for N, k, q, dfn, f in [(158, 3, 1, 2, 0.25), (90, 4, 3, 3, 0.35)]:
+    ref.append({"in": {"test": "ancova", "analysis": "posthoc", "n": N, "groups": k, "covariates": q, "df": dfn, "effect": f}, "power": f_power(dfn, N - k - q, f*f*N, 0.05)})
+# Factorial ANOVA (main effect or interaction)
+ref.append({"in": {"test": "anova_fixed", "analysis": "posthoc", "n": 158, "groups": 6, "df": 2, "effect": 0.25}, "power": f_power(2, 152, 0.0625*158, 0.05)})
 print(json.dumps(ref, indent=1))

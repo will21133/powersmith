@@ -48,6 +48,8 @@ test('a priori sample sizes match G*Power worked examples', () => {
     [{ test: 'reg_r2', effect: 0.15, predictors: 5 }, 92],
     [{ test: 'chisq', effect: 0.3, df: 1 }, 88],
     [{ test: 'rm_within', effect: 0.25, groups: 1, measurements: 3, corr: 0.5 }, 28],
+    [{ test: 'anova_fixed', effect: 0.25, groups: 6, df: 2 }, 158],
+    [{ test: 'anova1', effect: 0.25, groups: 3 }, 159],
   ];
   for (const [inp, total, power] of ex) {
     const r = calculate(inp);
@@ -87,7 +89,7 @@ test('sensitivity analysis inverts post hoc power', () => {
 test('unequal groups and one-tailed tests', () => {
   const r = calculate({ test: 't_ind', effect: 0.5, ratio: 2 });
   assert.equal(r.sizes.n2, Math.ceil(r.sizes.n1 * 2));
-  assert.ok(r.notes.some((n) => /n2 = 2 × n1/.test(n.en)));
+  assert.ok(r.notes.some((n) => /n₂ = 2 × n₁/.test(n.en)));
   const one = calculate({ test: 'corr', effect: -0.3, tails: 1 });
   assert.equal(one.sizes.total, 67);
 });
@@ -102,6 +104,6 @@ test('mistakes give readable errors in both languages', () => {
   try {
     calculate({ test: 'anova1', effect: 0.2, groups: 1 });
   } catch (e) {
-    assert.ok((e as { zh: string }).zh.includes('组数'));
+    assert.ok((e as { zh: string }).zh.includes('至少需要 2 组'));
   }
 });

@@ -3,7 +3,7 @@ import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { Plus, Sparkles, MoreHorizontal, Copy, Download, Undo2, Redo2, Calculator as CalcIcon } from 'lucide-react';
 import { calculate, twoGroup, DEFAULTS, type Inputs, type Result, type TestId } from '../../core/power.ts';
 import { FAMILIES, TESTS, testInfo } from '../../core/tests.ts';
-import { reportText } from '../../core/report.ts';
+import { protocolText, reportText } from '../../core/report.ts';
 import { sizeWord } from '../../core/effect.ts';
 import { APP_VERSION, type Project } from '../../core/model.ts';
 import { api, ApiError, type CalcInfo } from './api.ts';
@@ -11,6 +11,58 @@ import { errText, getLang, loc, setLang, t, useLang, type Key } from './i18n.ts'
 import { Confirm, Menu, NumberInput, Row, Section, Segmented, toast } from './ui.tsx';
 import { AIDialog, EffectDialog, hasEffectHelper, savedToast } from './dialogs.tsx';
 import { DistChart, PowerChart } from './Charts.tsx';
+
+/** Copy to the clipboard, with a fallback where the clipboard API is unavailable. */
+function copyText(s: string) {
+  const done = () => toast(t('copied'));
+  const fallback = () => {
+    const ta = document.createElement('textarea');
+    ta.value = s;
+    ta.style.position = 'fixed';
+    ta.style.opacity = '0';
+    document.body.appendChild(ta);
+    ta.select();
+    const ok = document.execCommand('copy');
+    ta.remove();
+    if (ok) done();
+    else toast(t('copyFailed'), 'error');
+  };
+  if (navigator.clipboard?.writeText) navigator.clipboard.writeText(s).then(done, fallback);
+  else fallback();
+}
+
+/** One line under the chart naming the test and inputs, so an exported chart explains itself. */
+function caption(r: Result, lang: string): string {
+  const i = r.inputs;
+  const info = testInfo(i.test);
+  const zh = lang === 'zh';
+  const parts = [zh ? info.zh : info.en, `${info.effect.symbol} = ${Number(r.effect.toPrecision(3))}`, `α = ${i.alpha}`];
+  if (info.params.includes('tails')) parts.push(i.tails === 2 ? (zh ? '双侧' : 'two-tailed') : zh ? '单侧' : 'one-tailed');
+  parts.push(`N = ${r.sizes.total}`, `${zh ? '功效' : 'power'} = ${r.power.toFixed(3)}`);
+  return parts.join(' · ');
+}
+
+/** Render an SVG to PNG (base64) at a given scale. */
+async function svgToPng(svg: string, scale: number): Promise<string> {
+  const img = new Image();
+  const url = URL.createObjectURL(new Blob([svg], { type: 'image/svg+xml' }));
+  try {
+    await new Promise<void>((ok, bad) => {
+      img.onload = () => ok();
+      img.onerror = () => bad(new Error('Could not draw the chart.'));
+      img.src = url;
+    });
+    const c = document.createElement('canvas');
+    c.width = Math.round(img.width * scale);
+    c.height = Math.round(img.height * scale);
+    const g = c.getContext('2d')!;
+    g.scale(scale, scale);
+    g.drawImage(img, 0, 0);
+    return c.toDataURL('image/png').split(',')[1];
+  } finally {
+    URL.revokeObjectURL(url);
+  }
+}
 
 export function Logo({ size = 18 }: { size?: number }) {
   return (
@@ -33,8 +85,9 @@ export function Calculator({ initialId, onOpen }: { initialId: string | null; on
   const [status, setStatus] = useState<'saved' | 'saving' | 'error'>('saved');
   const [dialog, setDialog] = useState<null | 'ai' | 'effect' | { confirm: CalcInfo }>(null);
   const [chart, setChart] = useState<'n' | 'effect' | 'dist'>('n');
-  const [dropout, setDropout] = useState(0);
   const [reportLang, setReportLang] = useState<'en' | 'zh'>(getLang());
+  const [reportKind, setReportKind] = useState<'paragraph' | 'protocol'>('paragraph');
+  useEffect(() => setReportLang(lang), [lang]);
   const chartRef = useRef<SVGSVGElement>(null);
   const st = useRef({ rev: 0, dirty: false, saving: null as Promise<void> | null, past: [] as Inputs[], future: [] as Inputs[], proj: null as Project | null });
 
@@ -62,8 +115,10 @@ export function Calculator({ initialId, onOpen }: { initialId: string | null; on
     api.get(id).then(
       (r) => {
         if (!live) return;
-        st.current = { ...st.current, rev: r.rev, dirty: false, past: [], future: [], proj: r.project };
-        setProj(r.project);
+        // Fields added in later versions get their defaults
+        const project = { ...r.project, inputs: { ...DEFAULTS, ...r.project.inputs } };
+        st.current = { ...st.current, rev: r.rev, dirty: false, past: [], future: [], proj: project };
+        setProj(project);
       },
       (e) => toast(errText(e), 'error'),
     );
@@ -188,7 +243,8 @@ export function Calculator({ initialId, onOpen }: { initialId: string | null; on
   const newCalc = async () => {
     try {
       await save();
-      const r = await api.create({ name: t('untitled'), lang: getLang(), inputs: proj?.inputs });
+      // A new calculation keeps the test, α and power, and starts from defaults otherwise
+      const r = await api.create({ name: t('untitled'), lang: getLang(), inputs: { ...DEFAULTS, test: inputs.test, alpha: inputs.alpha, power: inputs.power, effect: testInfo(inputs.test).conventions?.[1] ?? DEFAULTS.effect } });
       await refresh();
       setId(r.id);
     } catch (e) {
@@ -213,10 +269,19 @@ export function Calculator({ initialId, onOpen }: { initialId: string | null; on
     api.export({ kind: 'report', inputs, fileName: proj?.name, lang: reportLang }).then(savedToast, (e) => toast(errText(e), 'error'));
   };
   const exportCsv = () => api.export({ kind: 'csv', inputs, fileName: proj?.name, lang }).then(savedToast, (e) => toast(errText(e), 'error'));
-  const exportSvg = () => {
-    const svg = chartRef.current?.outerHTML;
-    if (!svg) return;
-    api.export({ kind: 'svg', svg, fileName: `${proj?.name ?? 'chart'} ${chart === 'dist' ? 'distributions' : 'power'}`, lang }).then(savedToast, (e) => toast(errText(e), 'error'));
+  const exportChart = async (kind: 'svg' | 'png') => {
+    const raw = chartRef.current?.outerHTML;
+    if (!raw) return;
+    // Give the file its real size (the on-screen chart only has a viewBox)
+    const vb = raw.match(/viewBox="0 0 (\d+) (\d+)"/);
+    const svg = vb ? raw.replace('<svg ', `<svg width="${vb[1]}" height="${vb[2]}" `).replace(/ class="chart"/, '') : raw;
+    const fileName = `${proj?.name ?? 'chart'} ${chart === 'dist' ? 'distributions' : 'power'}`;
+    try {
+      if (kind === 'svg') return savedToast(await api.export({ kind: 'svg', svg, fileName, lang }));
+      savedToast(await api.export({ kind: 'png', png: await svgToPng(svg, 3), fileName, lang }));
+    } catch (e) {
+      toast(errText(e), 'error');
+    }
   };
 
   if (!proj) return <div className="loading" />;
@@ -224,8 +289,6 @@ export function Calculator({ initialId, onOpen }: { initialId: string | null; on
   const nLabel: Key = twoGroup(inputs.test) ? 'nPerGroup' : info.unit === 'pairs' ? 'nPairs' : 'nTotal';
   const show = (p: string) => info.params.includes(p as never);
   const effLabel = inputs.test === 'corr' ? t('rho') : inputs.test === 'prop_one' ? t('p1One') : inputs.test === 'prop_two' ? t('p1Two') : `${t('effectSize')} ${info.effect.symbol}`;
-  // Recruit enough that the expected completers still give the required size
-  const recruit = r && dropout > 0 ? (twoGroup(inputs.test) ? { n1: Math.ceil(r.sizes.n1 / (1 - dropout)), n2: Math.ceil(r.sizes.n2! / (1 - dropout)), n: 0 } : { n1: 0, n2: 0, n: Math.ceil(r.sizes.total / (1 - dropout)) }) : null;
   const word = r ? sizeWord(r.effect, info.conventions) : null;
 
   return (
@@ -263,7 +326,9 @@ export function Calculator({ initialId, onOpen }: { initialId: string | null; on
             <div key={c.id} className={`calc-item${c.id === id ? ' active' : ''}`} role="button" tabIndex={0} onClick={() => (save(), setId(c.id))} onKeyDown={(e) => e.key === 'Enter' && e.target === e.currentTarget && (save(), setId(c.id))}>
               <CalcIcon size={14} />
               <span className="calc-text">
-                <span className="calc-name">{c.id === id ? proj.name : c.name}</span>
+                <span className="calc-name" title={c.id === id ? proj.name : c.name}>
+                  {c.id === id ? proj.name : c.name}
+                </span>
                 <span className="muted small ellipsis">{(() => {
                   const ti = TESTS.find((x) => x.id === (c.id === id ? inputs.test : c.test));
                   return ti ? loc(ti).replace(/\s*[（(].*$/, '') : '';
@@ -278,6 +343,13 @@ export function Calculator({ initialId, onOpen }: { initialId: string | null; on
                     </button>
                   )}
                   items={[
+                    {
+                      label: t('rename'),
+                      run: () => {
+                        if (c.id !== id) setId(c.id);
+                        setTimeout(() => (document.querySelector('.calc-title') as HTMLInputElement | null)?.select(), 150);
+                      },
+                    },
                     { label: t('duplicate'), run: () => api.duplicate(c.id, getLang()).then((x) => (refresh(), setId(x.id)), (e) => toast(errText(e), 'error')) },
                     { label: t('delete'), danger: true, run: () => setDialog({ confirm: c }) },
                   ]}
@@ -295,7 +367,7 @@ export function Calculator({ initialId, onOpen }: { initialId: string | null; on
           <section className="inputs-col">
             <input className="calc-title" value={proj.name} onChange={(e) => change((p) => ({ ...p, name: e.target.value }), false)} aria-label="Name" />
             <Section title={t('test')}>
-              <select className="select test-select" value={inputs.test} onChange={(e) => setInput(testDefaults(e.target.value as TestId, inputs))} aria-label={t('test')}>
+              <select className="select test-select" title={loc(info)} value={inputs.test} onChange={(e) => setInput(testDefaults(e.target.value as TestId, inputs))} aria-label={t('test')}>
                 {FAMILIES.map((f) => (
                   <optgroup key={f.id} label={loc(f)}>
                     {TESTS.filter((x) => x.family === f.id).map((x) => (
@@ -417,6 +489,11 @@ export function Calculator({ initialId, onOpen }: { initialId: string | null; on
                   <NumberInput live value={inputs.tested} onChange={(v) => v !== null && setInput({ tested: Math.round(v) })} step={1} min={1} max={500} />
                 </Row>
               )}
+              {show('covariates') && (
+                <Row label={t('covariates')}>
+                  <NumberInput live value={inputs.covariates} onChange={(v) => v !== null && setInput({ covariates: Math.round(v) })} step={1} min={1} max={100} />
+                </Row>
+              )}
               {show('parent') && (
                 <Row label={t('parent')}>
                   <select className="select" value={inputs.parent} onChange={(e) => setInput({ parent: e.target.value as Inputs['parent'] })}>
@@ -459,7 +536,7 @@ export function Calculator({ initialId, onOpen }: { initialId: string | null; on
                     <div className="headline">
                       <span className="label">{t('detectable')}</span>
                       <span className="big">
-                        {info.effect.symbol} = {fmt(r.effect, 3)}
+                        {info.effect.symbol} = {r.effect.toFixed(4)}
                       </span>
                       <span className="sub">{word ? t('sizeWord', { word: loc(word) }) : ''}</span>
                     </div>
@@ -467,7 +544,7 @@ export function Calculator({ initialId, onOpen }: { initialId: string | null; on
                   {inputs.analysis === 'posthoc' && (
                     <div className="headline">
                       <span className="label">{t('power')}</span>
-                      <span className="big">{r.power.toFixed(3)}</span>
+                      <span className="big">{r.power.toFixed(4)}</span>
                       <span className="sub">{r.sizes.n2 !== undefined ? t('groupSizes', { n1: r.sizes.n1, n2: r.sizes.n2 }) : `N = ${r.sizes.total}`}</span>
                     </div>
                   )}
@@ -480,7 +557,7 @@ export function Calculator({ initialId, onOpen }: { initialId: string | null; on
                     )}
                     <div>
                       <dt>{t('critical', { stat: r.point.stat === 'x' ? 'x' : r.point.stat })}</dt>
-                      <dd>{r.point.critical.map((c) => fmt(c, r.point.stat === 'x' ? 6 : 4)).join(', ')}</dd>
+                      <dd>{r.point.critical.map((c) => (r.point.stat === 'x' ? String(c) : c.toFixed(3).replace('-', '−'))).join(', ')}</dd>
                     </div>
                     {r.point.df && (
                       <div>
@@ -505,8 +582,14 @@ export function Calculator({ initialId, onOpen }: { initialId: string | null; on
                   {inputs.analysis === 'apriori' && (
                     <div className="dropout">
                       <span>{t('dropout')}</span>
-                      <NumberInput live value={Math.round(dropout * 100)} onChange={(v) => setDropout(Math.max(0, Math.min(90, v ?? 0)) / 100)} step={5} min={0} max={90} suffix="%" />
-                      {recruit && <strong>{recruit.n1 ? t('recruitGroups', { n1: recruit.n1, n2: recruit.n2, n: recruit.n1 + recruit.n2 }) : t('recruit', { n: recruit.n })}</strong>}
+                      <NumberInput live value={Math.round(inputs.dropout * 100)} onChange={(v) => setInput({ dropout: Math.max(0, Math.min(90, v ?? 0)) / 100 })} step={5} min={0} max={90} suffix="%" />
+                      {r.recruit && (
+                        <strong>
+                          {r.recruit.n2 !== undefined
+                            ? t('recruitGroups', { n1: r.recruit.n1, n2: r.recruit.n2, n: r.recruit.total })
+                            : t('recruit', { n: r.recruit.total }) + (inputs.groups > 1 && ['anova1', 'anova_fixed', 'rm_within', 'rm_between', 'rm_interaction'].includes(inputs.test) ? ` · ${t('perGroup', { n: r.recruit.total / inputs.groups })}` : '')}
+                        </strong>
+                      )}
                     </div>
                   )}
                 </div>
@@ -522,16 +605,32 @@ export function Calculator({ initialId, onOpen }: { initialId: string | null; on
                       ]}
                       onChange={setChart}
                     />
-                    <button type="button" className="icon-btn" title={t('exportSvg')} aria-label={t('exportSvg')} onClick={exportSvg}>
-                      <Download size={14} />
-                    </button>
+                    <Menu
+                      align="right"
+                      trigger={(open) => (
+                        <button type="button" className="icon-btn" title={t('exportChart')} aria-label={t('exportChart')} onClick={open}>
+                          <Download size={14} />
+                        </button>
+                      )}
+                      items={[
+                        { label: t('exportPng'), run: () => exportChart('png') },
+                        { label: t('exportSvg'), run: () => exportChart('svg') },
+                      ]}
+                    />
                   </div>
-                  {chart === 'dist' ? <DistChart ref={chartRef} result={r} /> : <PowerChart ref={chartRef} result={r} by={chart} />}
+                  {chart === 'dist' ? <DistChart ref={chartRef} result={r} caption={caption(r, lang)} /> : <PowerChart ref={chartRef} result={r} by={chart} caption={caption(r, lang)} />}
                 </div>
 
                 <div className="report-card">
                   <div className="chart-head">
-                    <span className="label">{t('report')}</span>
+                    <Segmented
+                      value={reportKind}
+                      options={[
+                        { value: 'paragraph', label: t('paragraph') },
+                        { value: 'protocol', label: t('protocol') },
+                      ]}
+                      onChange={setReportKind}
+                    />
                     <span className="spacer" />
                     <Segmented
                       value={reportLang}
@@ -542,11 +641,11 @@ export function Calculator({ initialId, onOpen }: { initialId: string | null; on
                       onChange={setReportLang}
                     />
                   </div>
-                  <p className="report-text">{reportText(r, reportLang, APP_VERSION)}</p>
+                  {reportKind === 'paragraph' ? <p className="report-text">{reportText(r, reportLang, APP_VERSION)}</p> : <pre className="protocol">{protocolText(r, reportLang, APP_VERSION)}</pre>}
                   <div className="report-actions">
                     <span className="muted small">{t('reportHint')}</span>
                     <span className="spacer" />
-                    <button type="button" className="btn small" onClick={() => navigator.clipboard?.writeText(reportText(r, reportLang, APP_VERSION)).then(() => toast(t('copied')), () => {})}>
+                    <button type="button" className="btn small" onClick={() => copyText(reportKind === 'paragraph' ? reportText(r, reportLang, APP_VERSION) : protocolText(r, reportLang, APP_VERSION))}>
                       <Copy size={13} />
                       {t('copy')}
                     </button>
@@ -564,7 +663,19 @@ export function Calculator({ initialId, onOpen }: { initialId: string | null; on
         </main>
       </div>
       {dialog === 'ai' && <AIDialog onClose={() => setDialog(null)} />}
-      {dialog === 'effect' && <EffectDialog test={inputs.test} onClose={() => setDialog(null)} onApply={(effect, df) => setInput({ effect, ...(df !== undefined && inputs.test === 'chisq' ? { df } : {}) })} />}
+      {dialog === 'effect' && (
+        <EffectDialog
+          test={inputs.test}
+          groups={inputs.groups}
+          measurements={inputs.measurements}
+          corr={inputs.corr}
+          onClose={() => setDialog(null)}
+          onApply={(effect, extra) => {
+            setInput({ effect, ...(extra.df !== undefined && inputs.test === 'chisq' ? { df: extra.df } : {}), ...(extra.groups !== undefined && inputs.test === 'anova1' ? { groups: extra.groups } : {}) });
+            if (extra.groups !== undefined && inputs.test === 'anova1' && extra.groups !== inputs.groups) toast(t('groupsUpdated', { n: extra.groups }));
+          }}
+        />
+      )}
       {dialog && typeof dialog === 'object' && (
         <Confirm
           title={t('deleteQ', { name: dialog.confirm.name })}

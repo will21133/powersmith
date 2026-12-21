@@ -108,6 +108,9 @@ export function NumberInput({
   useEffect(() => {
     if (!focused.current) setV(show(value));
   }, [value]);
+  // Text that is not a number (or out of range) is marked while typing
+  const parsed = Number(v.trim().replace(',', '.').replace('−', '-'));
+  const bad = v.trim() !== '' && (!Number.isFinite(parsed) || (min !== undefined && parsed < min) || (max !== undefined && parsed > max));
   const commit = () => {
     const s = v.trim().replace(',', '.').replace('−', '-');
     if (s === '') {
@@ -129,7 +132,8 @@ export function NumberInput({
   return (
     <span className="num">
       <input
-        className="input"
+        className={`input${bad ? ' bad' : ''}`}
+        aria-invalid={bad}
         inputMode="decimal"
         value={v}
         placeholder={placeholder}
