@@ -1,6 +1,6 @@
 // The calculator: saved calculations on the left, inputs, then the result with charts and report text.
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
-import { Plus, Sparkles, MoreHorizontal, Copy, Download, Undo2, Redo2, Calculator as CalcIcon } from 'lucide-react';
+import { Plus, MoreHorizontal, Copy, Download, Undo2, Redo2, Calculator as CalcIcon, Plug } from 'lucide-react';
 import { calculate, twoGroup, DEFAULTS, type Inputs, type Result, type TestId } from '../../core/power.ts';
 import { FAMILIES, TESTS, testInfo } from '../../core/tests.ts';
 import { protocolText, reportText } from '../../core/report.ts';
@@ -307,7 +307,7 @@ export function Calculator({ initialId, onOpen }: { initialId: string | null; on
         <span className="spacer" />
         <span className={`save-status ${status}`}>{status === 'saving' ? t('saving') : status === 'error' ? t('saveFailed') : t('saved')}</span>
         <button type="button" className="tb-btn" onClick={() => setDialog('ai')}>
-          <Sparkles size={15} />
+          <Plug size={15} />
           {t('connectAI')}
         </button>
         <button type="button" className="tb-btn lang" onClick={() => setLang(lang === 'zh' ? 'en' : 'zh')}>
