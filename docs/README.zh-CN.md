@@ -1,4 +1,4 @@
-# Powersmith
+# Powersmith：样本量和统计功效计算
 
 “样本量是怎么定的？” Powersmith 给你一个数，再加一段能解释这个数的文字。免费，Mac 和 Windows 都能用。
 

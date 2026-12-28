@@ -1,4 +1,4 @@
-# Powersmith
+# Powersmith: sample size and statistical power
 
 “How did you decide on the sample size?” Powersmith gives you the number and a paragraph that explains it. Free, for Mac and Windows.
 
