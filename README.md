@@ -8,7 +8,7 @@
 
 In the animation: two groups, a medium effect (d = 0.5), α = .05, power .80. The answer is 64 in each group. With 15 % dropout you have to recruit 76, and the text for your methods section is ready below the curve.
 
-It covers what most studies use: t tests, ANOVA with repeated measures and covariates, regression, correlation, chi-square and proportions, and the rank tests.
+It covers what most studies use: t tests, ANOVA with repeated measures and covariates, linear and logistic regression, correlation, chi-square and proportions, and the rank tests.
 
 ## The hard part is the effect size
 
@@ -23,13 +23,13 @@ No program can choose it for you. In order of credibility:
 
 ## Why not G*Power?
 
-By all means use it. G*Power is free, runs on Mac and Windows, covers more tests and has been trusted for years. Powersmith gives the same results on G*Power's examples and differs in comfort: dropout is included, it explains what it needs in plain English or Chinese, and it writes the paragraph. It has no logistic or Poisson regression. For structural equation or multilevel models you need simulation, which neither does.
+By all means use it. G*Power is free, runs on Mac and Windows, covers more tests and has been trusted for years. Powersmith gives the same results on G*Power's examples and differs in comfort: dropout is included, it explains what it needs in plain English or Chinese, and it writes the paragraph. For logistic regression it uses a slightly more cautious formula than G*Power's default, so the numbers differ a little there. It has no Poisson regression. For structural equation or multilevel models you need simulation, which neither does.
 
 ## Install
 
 [Download](https://github.com/will21133/powersmith/releases/latest) `arm64.dmg` for a Mac with an M-series chip, `x86_64.dmg` for a Mac with Intel, or `x64-setup.exe` for Windows 10 or 11. For Linux there is a `.deb` (Ubuntu 22.04 or newer) and an `.AppImage`.
 
-The first start brings a warning, because I have not bought a developer certificate. Mac: **System Settings → Privacy & Security → Open Anyway**. Windows: **More info → Run anyway**. The installers are built in public by [GitHub Actions](https://github.com/will21133/powersmith/actions) from the code here. It works offline and has no account.
+The first start brings a warning, because I have not bought a developer certificate. Mac: **System Settings → Privacy & Security → Open Anyway**. Windows: **More info → Run anyway**. The installers are built in public by [GitHub Actions](https://github.com/will21133/powersmith/actions) from the code here. It works offline and has no account. It goes online only when you ask it to check for a new version, and then it asks GitHub for the version number and nothing more.
 
 ## With an AI assistant
 
@@ -47,7 +47,7 @@ A priori finds the sample size needed before a study; post hoc gives the power a
 |---|---|
 | **Means** | Independent-samples t test (equal or unequal groups), paired t test, one-sample t test; Mann–Whitney U and Wilcoxon signed-rank (A.R.E. method with normal, logistic, Laplace or minimum-A.R.E. parent distribution). |
 | **ANOVA and ANCOVA** | One-way between-groups; factorial main effects and interactions; ANCOVA with covariates; repeated measures within factor, between factor and within × between interaction, with the correlation among measures and nonsphericity correction ε. A partial η² from SPSS for a repeated measures design is converted correctly. |
-| **Regression** | Multiple regression: R² different from zero, R² increase for added predictors, and a single regression coefficient (t test). |
+| **Regression** | Multiple regression: R² different from zero, R² increase for added predictors, and a single regression coefficient (t test). Logistic regression: one predictor, a measurement or yes/no, given as an odds ratio (Wald test, Demidenko 2007; checked against WebPower and against simulated studies). |
 | **Correlation** | Pearson r against ρ₀ (exact distribution of r under the bivariate normal model). |
 | **Frequencies** | χ² goodness of fit and contingency tables (Cohen's w). |
 | **Proportions** | One proportion against a constant (exact binomial test), two independent proportions (z test). |
