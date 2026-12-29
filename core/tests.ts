@@ -1,7 +1,7 @@
 // What each test is called, which inputs it needs, and its effect size conventions.
 import type { TestId } from './power.ts';
 
-export type Param = 'tails' | 'ratio' | 'groups' | 'df' | 'measurements' | 'corr' | 'epsilon' | 'predictors' | 'tested' | 'covariates' | 'p0' | 'parent' | 'rho0';
+export type Param = 'tails' | 'ratio' | 'groups' | 'df' | 'measurements' | 'corr' | 'epsilon' | 'predictors' | 'tested' | 'covariates' | 'p0' | 'xdist' | 'xshare' | 'xr2' | 'parent' | 'rho0';
 
 export interface TestInfo {
   id: TestId;
@@ -36,6 +36,7 @@ export const TESTS: TestInfo[] = [
   { id: 'chisq', family: 'chi2', en: 'χ² test: goodness of fit or contingency table', zh: 'χ² 检验：拟合优度或列联表', effect: { symbol: 'w', en: "Cohen's w", zh: 'Cohen w' }, params: ['df'], conventions: [0.1, 0.3, 0.5], unit: 'total' },
   { id: 'prop_one', family: 'p', en: 'Proportion: one group vs a constant (exact binomial)', zh: '比例：单组与常数比较（精确二项检验）', effect: { symbol: 'p₁', en: 'Proportion under H1', zh: 'H1 下的比例' }, params: ['tails', 'p0'], conventions: null, unit: 'total' },
   { id: 'prop_two', family: 'p', en: 'Proportions: two independent groups (z test)', zh: '比例：两独立组（z 检验）', effect: { symbol: 'p₁', en: 'Proportion in group 1', zh: '第 1 组的比例' }, params: ['tails', 'ratio', 'p0'], conventions: null, unit: 'per_group' },
+  { id: 'logistic', family: 'p', en: 'Logistic regression: one predictor (Wald z test)', zh: '逻辑回归：单个预测变量（Wald z 检验）', effect: { symbol: 'OR', en: 'Odds ratio: per standard deviation of X, or X = 1 against X = 0', zh: '比值比：X 每增加一个标准差，或 X = 1 与 X = 0 相比' }, params: ['tails', 'p0', 'xdist', 'xshare', 'xr2'], conventions: null, unit: 'total' },
 ];
 
 export const testInfo = (id: TestId) => TESTS.find((t) => t.id === id)!;
@@ -45,5 +46,5 @@ export const FAMILIES: { id: TestInfo['family']; en: string; zh: string }[] = [
   { id: 'F', en: 'ANOVA and regression (F tests)', zh: '方差分析与回归（F 检验）' },
   { id: 'r', en: 'Correlation', zh: '相关' },
   { id: 'chi2', en: 'Frequencies (χ² tests)', zh: '频数（χ² 检验）' },
-  { id: 'p', en: 'Proportions', zh: '比例' },
+  { id: 'p', en: 'Proportions and logistic regression', zh: '比例与逻辑回归' },
 ];

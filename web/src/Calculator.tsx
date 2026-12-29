@@ -245,7 +245,7 @@ export function Calculator({ initialId, onOpen }: { initialId: string | null; on
     try {
       await save();
       // A new calculation keeps the test, α and power, and starts from defaults otherwise
-      const r = await api.create({ name: t('untitled'), lang: getLang(), inputs: { ...DEFAULTS, test: inputs.test, alpha: inputs.alpha, power: inputs.power, effect: testInfo(inputs.test).conventions?.[1] ?? DEFAULTS.effect } });
+      const r = await api.create({ name: t('untitled'), lang: getLang(), inputs: { ...DEFAULTS, test: inputs.test, alpha: inputs.alpha, power: inputs.power, ...testDefaults(inputs.test, DEFAULTS), effect: testInfo(inputs.test).conventions?.[1] ?? testDefaults(inputs.test, DEFAULTS).effect ?? DEFAULTS.effect } });
       await refresh();
       setId(r.id);
     } catch (e) {
@@ -431,10 +431,26 @@ export function Calculator({ initialId, onOpen }: { initialId: string | null; on
                 </>
               )}
               {show('p0') && (
-                <Row label={inputs.test === 'prop_one' ? t('p0One') : t('p0Two')}>
+                <Row label={inputs.test === 'logistic' ? t(inputs.xdist === 'normal' ? 'pMean' : 'pZero') : inputs.test === 'prop_one' ? t('p0One') : t('p0Two')}>
                   <NumberInput live value={inputs.p0} onChange={(v) => v !== null && setInput({ p0: v })} step={0.05} min={0.0001} max={0.9999} />
                 </Row>
               )}
+              {show('xdist') && (
+                <Row label={t('xdist')}>
+                  <Segmented value={inputs.xdist} options={[{ value: 'normal', label: t('xNormal') }, { value: 'binary', label: t('xBinary') }]} onChange={(v) => setInput({ xdist: v })} />
+                </Row>
+              )}
+              {show('xshare') && inputs.xdist === 'binary' && (
+                <Row label={t('xshare')}>
+                  <NumberInput live value={inputs.xshare} onChange={(v) => v !== null && setInput({ xshare: v })} step={0.05} min={0.0001} max={0.9999} />
+                </Row>
+              )}
+              {show('xr2') && (
+                <Row label={t('xr2')}>
+                  <NumberInput live value={inputs.xr2} onChange={(v) => v !== null && setInput({ xr2: v })} step={0.05} min={0} max={0.99} />
+                </Row>
+              )}
+              {show('xdist') && <p className="muted small">{t(inputs.xdist === 'normal' ? 'orNormal' : 'orBinary')}</p>}
               {show('rho0') && (
                 <Row label={t('rho0')}>
                   <NumberInput live value={inputs.rho0} onChange={(v) => v !== null && setInput({ rho0: v })} step={0.05} min={-0.99} max={0.99} />
@@ -708,8 +724,9 @@ function testDefaults(test: TestId, cur: Inputs): Partial<Inputs> {
   const prev = testInfo(cur.test);
   const sameEffect = info.effect.symbol === prev.effect.symbol || (['d', 'dz'].includes(info.effect.symbol) && ['d', 'dz'].includes(prev.effect.symbol));
   const out: Partial<Inputs> = { test };
-  if (!sameEffect) out.effect = info.conventions ? info.conventions[1] : test === 'prop_one' || test === 'prop_two' ? 0.65 : cur.effect;
+  if (!sameEffect) out.effect = info.conventions ? info.conventions[1] : test === 'prop_one' || test === 'prop_two' ? 0.65 : test === 'logistic' ? 1.5 : cur.effect;
   if (test === 'prop_one' || test === 'prop_two') out.p0 = cur.test === 'prop_one' || cur.test === 'prop_two' ? cur.p0 : 0.5;
+  if (test === 'logistic' && cur.test !== 'logistic') out.p0 = 0.3;
   if (test === 'anova1' && cur.groups < 2) out.groups = 3;
   if ((test === 'rm_within' || test === 'rm_between' || test === 'rm_interaction') && !cur.test.startsWith('rm_')) out.groups = test === 'rm_within' ? 1 : 2;
   if (test === 'anova_fixed') out.groups = Math.max(cur.groups, 4);

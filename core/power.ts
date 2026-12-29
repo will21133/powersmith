@@ -1,6 +1,6 @@
 // Power and sample size for the tests people use most, following the definitions in
 // Faul, Erdfelder, Lang & Buchner (2007), "G*Power 3", so results can be compared directly.
-import { pbinom, pbinomUpper, pchisqUpper, pcorrUpper, pfUpper, pnchisqUpper, pnfUpper, pnorm, pnt, qchisqUpper, qfUpper, qnorm, qt, solveIncreasing } from './dist.ts';
+import { dnorm, pbinom, pbinomUpper, pchisqUpper, pcorrUpper, pfUpper, pnchisqUpper, pnfUpper, pnorm, pnt, qchisqUpper, qfUpper, qnorm, qt, solveIncreasing } from './dist.ts';
 
 export class InputError extends Error {
   zh: string;
@@ -30,6 +30,7 @@ export const TEST_IDS = [
   'chisq',
   'prop_one',
   'prop_two',
+  'logistic',
 ] as const;
 export type TestId = (typeof TEST_IDS)[number];
 export type Analysis = 'apriori' | 'posthoc' | 'sensitivity';
@@ -61,8 +62,14 @@ export interface Inputs {
   tested: number;
   /** ANCOVA: number of covariates */
   covariates: number;
-  /** Proportions: constant p0 (one sample) or p2 (two samples) */
+  /** Proportions: constant p0 (one sample) or p2 (two samples). Logistic regression: probability of the event at the mean of X, or in the group with X = 0 */
   p0: number;
+  /** Logistic regression: X is normal (the odds ratio is per standard deviation) or 0/1 */
+  xdist: 'normal' | 'binary';
+  /** Share of people with X = 1 */
+  xshare: number;
+  /** R² of X on the other predictors */
+  xr2: number;
   /** Rank tests: parent distribution for the A.R.E. method */
   parent: Parent;
   /** Correlation: ρ under H0 */
@@ -89,6 +96,9 @@ export const DEFAULTS: Inputs = {
   tested: 1,
   covariates: 1,
   p0: 0.5,
+  xdist: 'normal',
+  xshare: 0.5,
+  xr2: 0,
   parent: 'normal',
   rho0: 0,
   dropout: 0,
@@ -101,6 +111,8 @@ export interface Point {
   /** Name of the test statistic: t, F, χ², r, z, x (successes) */
   stat: string;
   df?: [number, number?];
+  /** Expected value of z under H1 (logistic regression) */
+  shift?: number;
   /** Noncentrality parameter (δ for t, λ for F and χ²) */
   ncp?: number;
 }
@@ -157,6 +169,8 @@ function minN(inp: Inputs): number {
       return 1;
     case 'prop_two':
       return 2;
+    case 'logistic':
+      return 10;
   }
 }
 
@@ -267,6 +281,12 @@ export function powerAt(inp: Inputs, n: number, effect = inp.effect): Point {
       const power = inp.tails === 2 ? pnorm((diff - z * se0) / se1) + pnorm((-diff - z * se0) / se1) : pnorm((diff - z * se0) / se1);
       return { power, critical: inp.tails === 2 ? [-z, z] : [z], stat: 'z' };
     }
+    case 'logistic': {
+      // Wald test of one coefficient, large samples: Demidenko (2007), without his variance correction
+      const b = Math.sqrt((n * (1 - inp.xr2)) / slopeVariance(inp, effect)) * Math.abs(Math.log(effect));
+      const z = qnorm(1 - (inp.tails === 2 ? a / 2 : a));
+      return { power: pnorm(b - z) + (inp.tails === 2 ? pnorm(-b - z) : 0), critical: inp.tails === 2 ? [-z, z] : [z], stat: 'z', shift: b };
+    }
   }
 }
 
@@ -310,6 +330,25 @@ function binomialPower(n: number, p0: number, p1: number, alpha: number, tails: 
   return { power, critical: crit, stat: 'x' };
 }
 
+/** Variance of the estimated slope for a single observation: from the information matrix, averaged over X. */
+function slopeVariance(inp: Inputs, or: number): number {
+  const b0 = Math.log(inp.p0 / (1 - inp.p0));
+  const b1 = Math.log(or);
+  let [a, b, c] = [0, 0, 0];
+  const add = (x: number, weight: number) => {
+    const e = Math.exp(-Math.abs(b0 + b1 * x));
+    const w = (weight * e) / (1 + e) ** 2;
+    a += w;
+    b += w * x;
+    c += w * x * x;
+  };
+  if (inp.xdist === 'binary') {
+    add(0, 1 - inp.xshare);
+    add(1, inp.xshare);
+  } else for (let k = -160; k <= 160; k++) add(k / 20, dnorm(k / 20) / 20);
+  return a / (a * c - b * b);
+}
+
 // ---------- Effect size limits ----------
 
 export function effectRange(t: TestId, inp: Inputs): [number, number] {
@@ -324,6 +363,8 @@ export function effectRange(t: TestId, inp: Inputs): [number, number] {
       return [inp.p0, 0.999999];
     case 'prop_two':
       return [inp.p0, 0.999999];
+    case 'logistic':
+      return [1 + 1e-6, 50];
     default:
       return [1e-6, 20];
   }
@@ -367,6 +408,13 @@ export function check(inp: Inputs) {
   if (inp.test === 'prop_one' || inp.test === 'prop_two') {
     if (!(inp.p0 > 0 && inp.p0 < 1)) bad('The proportion must be between 0 and 1.', '比例必须在 0 和 1 之间。');
   }
+  if (inp.test === 'logistic') {
+    if (!(inp.p0 > 0 && inp.p0 < 1)) bad('The probability of the event must be between 0 and 1.', '事件发生的概率必须在 0 和 1 之间。');
+    if (inp.xdist === 'binary' && !(inp.xshare > 0 && inp.xshare < 1)) bad('The share of people with X = 1 must be between 0 and 1.', 'X = 1 的人所占比例必须在 0 和 1 之间。');
+    if (!(inp.xr2 >= 0 && inp.xr2 < 1)) bad('R² with the other predictors must be at least 0 and below 1.', '与其他预测变量的 R² 必须不小于 0 且小于 1。');
+    if (inp.analysis !== 'sensitivity' && !(inp.effect > 0)) bad('The odds ratio must be above 0.', '比值比（OR）必须大于 0。');
+    if (inp.analysis !== 'sensitivity' && Math.abs(inp.effect - 1) < 1e-9) bad('An odds ratio of 1 means no effect, so no sample size can reach the target power.', '比值比为 1 表示没有效应，任何样本量都达不到目标功效。');
+  }
   if (inp.test === 'corr' && !(inp.rho0 > -1 && inp.rho0 < 1)) bad('ρ under H0 must be between −1 and 1.', 'H0 下的 ρ 必须在 −1 和 1 之间。');
   if (inp.analysis !== 'sensitivity') {
     const e = inp.effect;
@@ -378,7 +426,7 @@ export function check(inp: Inputs) {
       bad(`p₁ equals ${inp.test === 'prop_one' ? 'p₀' : 'p₂'} (${inp.p0}): there is no difference to detect. Give both proportions.`, `p₁ 与 ${inp.test === 'prop_one' ? 'p₀' : 'p₂'}（${inp.p0}）相同，没有差异可检测。请填写两个比例。`);
     if (zero && inp.test === 'corr') bad(`ρ equals ρ₀ (${inp.rho0}): there is no effect to detect.`, `ρ 与 ρ₀（${inp.rho0}）相同，没有效应可检测。`);
     if (zero) bad('The effect size is zero, so no sample size can reach the target power.', '效应量为 0，任何样本量都达不到目标功效。');
-    if (!['corr', 'prop_one', 'prop_two', 't_ind', 't_paired', 't_one', 'wmw', 'wsr'].includes(inp.test) && e < 0) bad('This effect size cannot be negative.', '这个效应量不能为负。');
+    if (!['corr', 'prop_one', 'prop_two', 'logistic', 't_ind', 't_paired', 't_one', 'wmw', 'wsr'].includes(inp.test) && e < 0) bad('This effect size cannot be negative.', '这个效应量不能为负。');
   }
 }
 
@@ -419,8 +467,15 @@ function solveN(inp: Inputs): number {
 
 /** Smallest effect size detectable with the target power at the given n. */
 function solveEffect(inp: Inputs): number {
-  const [lo, hi] = effectRange(inp.test, inp);
+  let [lo, hi] = effectRange(inp.test, inp);
   const f = (e: number) => powerAt(inp, inp.n, e).power;
+  if (inp.test === 'logistic') {
+    // Power falls again for extreme odds ratios: look for the first one that is enough
+    let e = 1.02;
+    while (e < hi && f(e) < inp.power) e *= 1.02;
+    hi = Math.min(e, hi);
+    lo = Math.max(lo, hi / 1.02 / 1.02);
+  }
   if (f(hi) < inp.power) throw new InputError('Even a very large effect does not reach the target power with this sample size.', '在这个样本量下，即使效应很大也达不到目标功效。');
   let a = lo;
   let b = hi;
@@ -450,6 +505,15 @@ export function calculate(raw: Partial<Inputs> & { test: TestId }): Result {
     });
   if (inp.test === 'prop_one') notes.push({ en: 'With an exact binomial test, power goes up and down as n grows (a saw-tooth): a slightly larger n can have lower power.', zh: '精确二项检验的功效随 n 呈锯齿状变化：稍大的 n 功效可能反而略低。' });
   if (inp.test === 'wmw' || inp.test === 'wsr') notes.push({ en: `Computed with the A.R.E. method (${inp.parent === 'min_are' ? 'minimum A.R.E. 0.864' : `${inp.parent} parent distribution`}).`, zh: `按渐近相对效率（A.R.E.）方法计算（${inp.parent === 'min_are' ? '最小 A.R.E. 0.864' : `母体分布：${inp.parent}`}）。` });
+  if (inp.test === 'logistic') {
+    notes.push({ en: "Large-sample Wald test (Demidenko, 2007) without variance correction. In our simulations the real power was the same or up to 3 points higher. G*Power's default adds the correction and gives a slightly different N.", zh: '大样本 Wald 检验（Demidenko，2007），未作方差校正。我们的模拟中，实际功效与此相同或最多高 3 个百分点。G*Power 默认带校正，得到的 N 会略有不同。' });
+    const b0 = Math.log(inp.p0 / (1 - inp.p0));
+    const rate = inp.xdist === 'binary' ? (1 - inp.xshare) * inp.p0 + inp.xshare / (1 + Math.exp(-b0 - Math.log(effect))) : 0;
+    const p = rate || Array.from({ length: 321 }, (_, i) => (i - 160) / 20).reduce((q, x) => q + dnorm(x) / 20 / (1 + Math.exp(-b0 - Math.log(effect) * x)), 0);
+    const rarer = Math.round(sizes.total * Math.min(p, 1 - p));
+    if (rarer < 20) notes.push({ en: `Only about ${rarer} people would be in the rarer outcome. That is too few for this approximation; plan for more.`, zh: `较少见的那种结果预计只有约 ${rarer} 人，太少，这种近似不可靠，请增加样本量。` });
+    if (inp.analysis === 'sensitivity') notes.push({ en: 'This is the smallest odds ratio above 1. For a protective effect (below 1), enter it and compute the power at this N.', zh: '这是大于 1 的最小比值比。若是保护性效应（小于 1），请填入该值，计算这个样本量下的功效。' });
+  }
   if (inp.test === 'prop_two') notes.push({ en: 'Normal approximation (z test with pooled variance), no continuity correction.', zh: '正态近似（合并方差的 z 检验），未作连续性校正。' });
   if (equalGroups(inp.test) && inp.groups > 1 && sizes.total % inp.groups !== 0)
     notes.push({ en: `${sizes.total} is not a multiple of ${inp.groups}; groups will be unequal.`, zh: `${sizes.total} 不是 ${inp.groups} 的倍数，各组人数会不相等。` });

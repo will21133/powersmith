@@ -48,6 +48,7 @@ const NAMES: Record<Result['inputs']['test'], [string, string]> = {
   ancova: ['ANCOVA (main effect or interaction)', '协方差分析（主效应或交互作用）'],
   chisq: ['χ² test', 'χ² 检验'],
   prop_one: ['exact binomial test of one proportion', '单样本比例的精确二项检验'],
+  logistic: ['Wald test of one coefficient in a logistic regression', '逻辑回归单个系数的 Wald 检验'],
   prop_two: ['z test of two independent proportions', '两独立样本比例的 z 检验'],
 };
 
@@ -67,6 +68,11 @@ function designText(r: Result, zh: boolean): string {
   }
   if (i.test === 'ancova') extra.push(zh ? `${i.groups} 组，分子自由度 ${i.df}，${i.covariates} 个协变量` : `${i.groups} groups, numerator df = ${i.df}, ${i.covariates} covariate${i.covariates > 1 ? 's' : ''}`);
   if (i.test.startsWith('reg_')) extra.push(zh ? `共 ${i.predictors} 个预测变量${i.test === 'reg_increase' ? `，检验其中 ${i.tested} 个` : ''}` : `${i.predictors} predictors${i.test === 'reg_increase' ? `, ${i.tested} tested` : ''}`);
+  if (i.test === 'logistic') {
+    if (i.xdist === 'normal') extra.push(zh ? `X 服从正态分布，X 取均值时事件概率 ${p(i.p0)}` : `normally distributed X, event probability ${p(i.p0)} at its mean`);
+    else extra.push(zh ? `X 为二分类，X = 1 占 ${p(i.xshare)}，X = 0 时事件概率 ${p(i.p0)}` : `binary X with ${p(i.xshare)} at X = 1, event probability ${p(i.p0)} at X = 0`);
+    if (i.xr2) extra.push(zh ? `X 与其他预测变量的 R² = ${p(i.xr2)}` : `R² of X with the other predictors = ${p(i.xr2)}`);
+  }
   if (i.test === 'chisq') extra.push(`df = ${i.df}`);
   if (twoGroup(i.test) && i.ratio !== 1) extra.push(zh ? `分配比例 n₂/n₁ = ${i.ratio}` : `allocation ratio n₂/n₁ = ${i.ratio}`);
   if (i.test === 'wmw' || i.test === 'wsr') extra.push(zh ? `A.R.E. 方法，${i.parent === 'min_are' ? '最小 A.R.E.' : `${i.parent} 分布`}` : `A.R.E. method, ${i.parent === 'min_are' ? 'minimum A.R.E.' : `${i.parent} parent distribution`}`);
@@ -120,11 +126,14 @@ export function protocolText(r: Result, lang: 'en' | 'zh', version: string): str
     predictors: ['Number of predictors', '预测变量个数', i.predictors],
     tested: ['Predictors tested', '被检验的预测变量', i.tested],
     covariates: ['Number of covariates', '协变量个数', i.covariates],
-    p0: [i.test === 'prop_one' ? 'p₀' : 'p₂', i.test === 'prop_one' ? 'p₀' : 'p₂', i.p0],
+    p0: i.test === 'logistic' ? [i.xdist === 'normal' ? 'Event probability at the mean of X' : 'Event probability at X = 0', i.xdist === 'normal' ? 'X 取均值时的事件概率' : 'X = 0 时的事件概率', i.p0] : [i.test === 'prop_one' ? 'p₀' : 'p₂', i.test === 'prop_one' ? 'p₀' : 'p₂', i.p0],
+    xdist: ['Distribution of X', 'X 的分布', i.xdist === 'normal' ? L('normal', '正态') : L('binary', '二分类')],
+    xshare: ['Share with X = 1', 'X = 1 的比例', i.xshare],
+    xr2: ['R² of X with other predictors', 'X 与其他预测变量的 R²', i.xr2],
     parent: ['Parent distribution', '母体分布', i.parent],
     rho0: ['ρ₀ (H0)', 'ρ₀（H0）', i.rho0],
   };
-  for (const k of info.params) if (k !== 'tails' && P[k]) inputs.push([zh ? P[k][1] : P[k][0], String(P[k][2])]);
+  for (const k of info.params) if (k !== 'tails' && !(k === 'xshare' && i.xdist === 'normal') && P[k]) inputs.push([zh ? P[k][1] : P[k][0], String(P[k][2])]);
   const pt = r.point;
   const out: [string, string][] = [];
   if (pt.ncp !== undefined) out.push([L(pt.stat === 't' ? 'Noncentrality parameter δ' : 'Noncentrality parameter λ', pt.stat === 't' ? '非中心参数 δ' : '非中心参数 λ'), pt.ncp.toFixed(6)]);

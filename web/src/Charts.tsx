@@ -112,6 +112,10 @@ export const PowerChart = forwardRef<SVGSVGElement, { result: Result; by: 'n' | 
       from = 0.01;
       to = 0.99;
     }
+    if (inp.test === 'logistic') {
+      from = e < 1 ? Math.max(0.05, e / 2) : 1.001;
+      to = e < 1 ? 0.999 : Math.max(2.5, 1 + (e - 1) * 2);
+    }
     const pts = effectCurve({ ...inp }, result.sizes.n1, from, to, 80);
     return { pts: pts.map((p) => [p.effect, p.power] as [number, number]), mark: [e, result.power] as [number, number] };
   }, [result, by]);
@@ -242,6 +246,11 @@ function densities(inp: Inputs, n: number, r: Result): { xs: [number, number]; h
     return { xs: [-1, 1], h0: xs.map((x) => [x, dcorr(x, n, inp.rho0)]), h1: xs.map((x) => [x, dcorr(x, n, r.effect)]), lowerTail: r.effect < inp.rho0 };
   }
   if (pt.stat === 'z') {
+    if (pt.shift !== undefined) {
+      const m = pt.shift;
+      const xs = grid(-4, m + 4);
+      return { xs: [-4, m + 4], h0: xs.map((x) => [x, dnorm(x)]), h1: xs.map((x) => [x, dnorm(x - m)]) };
+    }
     // H1: z ~ N(Δ/SE0, (SE1/SE0)²)
     const { n1, n2 } = r.sizes;
     const p1 = r.effect;

@@ -39,7 +39,7 @@ export function createMcpServer(store: Store): McpServer {
   const inputShape = {
     test: z.enum(TEST_IDS).describe('Test id from list_tests'),
     analysis: z.enum(['apriori', 'posthoc', 'sensitivity']).optional().describe('apriori (default): required sample size; posthoc: power at n; sensitivity: smallest effect detectable at n'),
-    effect: z.number().optional().describe("Effect size: d (t tests, rank tests), dz (paired), ρ (correlation), f (ANOVA), f² (regression), w (χ²), or p1 (proportions). Not needed for sensitivity."),
+    effect: z.number().optional().describe("Effect size: d (t tests, rank tests), dz (paired), ρ (correlation), f (ANOVA), f² (regression), w (χ²), OR (logistic: odds ratio per SD of a normal X, or X = 1 vs X = 0), or p1 (proportions). Not needed for sensitivity."),
     alpha: z.number().optional().describe('Default 0.05'),
     power: z.number().optional().describe('Target power (default 0.80)'),
     tails: z.union([z.literal(1), z.literal(2)]).optional().describe('Default 2'),
@@ -53,7 +53,10 @@ export function createMcpServer(store: Store): McpServer {
     predictors: z.number().optional().describe('Regression: total number of predictors'),
     tested: z.number().optional().describe('reg_increase: number of predictors tested'),
     covariates: z.number().optional().describe('ancova: number of covariates'),
-    p0: z.number().optional().describe('prop_one: proportion under H0; prop_two: proportion in group 2'),
+    p0: z.number().optional().describe('prop_one: proportion under H0; prop_two: proportion in group 2; logistic: probability of the event at the mean of X (normal X) or at X = 0 (binary X)'),
+    xdist: z.enum(['normal', 'binary']).optional().describe('logistic: distribution of the predictor (default normal)'),
+    xshare: z.number().optional().describe('logistic with binary X: share of people with X = 1 (default 0.5)'),
+    xr2: z.number().optional().describe('logistic: R² of X with the other predictors (default 0)'),
     parent: z.enum(['normal', 'logistic', 'laplace', 'min_are']).optional().describe('Rank tests: parent distribution (default normal)'),
     rho0: z.number().optional().describe('Correlation under H0 (default 0)'),
     dropout_rate: z.number().min(0).optional().describe('Expected dropout, e.g. 0.15: adds the numbers to recruit (and is saved with the calculation)'),
@@ -77,7 +80,7 @@ export function createMcpServer(store: Store): McpServer {
     if (t.startsWith('rm_')) need.push('measurements');
     if (t.startsWith('reg_')) need.push('predictors');
     if (t === 'reg_increase') need.push('tested');
-    if (t === 'prop_one' || t === 'prop_two') need.push('p0');
+    if (t === 'prop_one' || t === 'prop_two' || t === 'logistic') need.push('p0');
     return need.filter((k) => a[k] === undefined);
   };
   /** Defaults that were used for inputs the caller left out, so the assistant can state them. */
@@ -92,6 +95,11 @@ export function createMcpServer(store: Store): McpServer {
     if (a.epsilon === undefined && info.params.includes('epsilon')) out.push('sphericity (ε = 1)');
     if (a.parent === undefined && info.params.includes('parent')) out.push('normal parent distribution');
     if (a.rho0 === undefined && info.params.includes('rho0')) out.push('ρ₀ = 0');
+    if (inp.test === 'logistic') {
+      if (a.xdist === undefined) out.push('X normally distributed (OR per SD)');
+      if (inp.xdist === 'binary' && a.xshare === undefined) out.push(`share with X = 1 is ${inp.xshare}`);
+      if (a.xr2 === undefined) out.push('X unrelated to other predictors (R² = 0)');
+    }
     if (inp.test === 'ancova' && a.df === undefined) out.push(`df = groups − 1 = ${inp.df} (main effect of group)`);
     return out;
   };
@@ -109,7 +117,7 @@ export function createMcpServer(store: Store): McpServer {
     if (typeof a.dropout_rate === 'number' && a.dropout_rate > 0.9) throw new UserError('dropout_rate must be between 0 and 0.9.');
     if (a.test === 'ancova' && a.df === undefined && typeof a.groups === 'number') a = { ...a, df: a.groups - 1 };
     const props = [a.effect, a.p0].filter((v) => typeof v === 'number') as number[];
-    if ((a.test === 'prop_one' || a.test === 'prop_two') && props.some((v) => v > 1 && v <= 100)) throw new UserError('Proportions are between 0 and 1: for 35 %, give 0.35.');
+    if ((a.test === 'prop_one' || a.test === 'prop_two' || a.test === 'logistic') && (a.test === 'logistic' ? props.slice(-1) : props).some((v) => v > 1 && v <= 100)) throw new UserError('Proportions are between 0 and 1: for 35 %, give 0.35.');
     const clean = Object.fromEntries(Object.entries(a).filter(([k, v]) => k in inputShape && k !== 'dropout_rate' && v !== undefined));
     if (a.dropout_rate !== undefined) clean.dropout = a.dropout_rate;
     const r = inputsSchema.safeParse(clean);

@@ -47,7 +47,7 @@ test('tools are listed with descriptions and input schemas', async () => {
   for (const n of ['list_tests', 'calculate', 'power_table', 'effect_size', 'save_calculation', 'list_saved', 'get_saved', 'delete_saved']) assert.ok(names.includes(n), n);
   for (const t of tools) assert.ok((t.description ?? '').length > 30, t.name);
   const tests = await call('list_tests', {});
-  assert.equal(tests.data.length, 18);
+  assert.equal(tests.data.length, 19);
 });
 
 test('an assistant plans a two-group study from a previous study', async () => {
