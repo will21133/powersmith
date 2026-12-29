@@ -1,4 +1,5 @@
 // The calculator: saved calculations on the left, inputs, then the result with charts and report text.
+import { UpdateNote } from './UpdateNote.tsx';
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { Plus, MoreHorizontal, Copy, Download, Undo2, Redo2, Calculator as CalcIcon, Plug } from 'lucide-react';
 import { calculate, twoGroup, DEFAULTS, type Inputs, type Result, type TestId } from '../../core/power.ts';
@@ -361,6 +362,9 @@ export function Calculator({ initialId, onOpen }: { initialId: string | null; on
           <button type="button" className="side-link" onClick={() => api.openDataFolder().catch(() => {})}>
             {t('dataFolder')}
           </button>
+          <div className="update-side">
+            <UpdateNote app="Powersmith" />
+          </div>
         </nav>
 
         <main className="calc">
