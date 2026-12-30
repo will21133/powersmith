@@ -8,9 +8,9 @@ import { homedir } from 'node:os';
 import { fileURLToPath } from 'node:url';
 import { spawn } from 'node:child_process';
 import { join, normalize, extname, sep, basename, dirname } from 'node:path';
-import { APP_VERSION, FILE_EXT, UserError, emptyProject, parseProject, inputsSchema, asUserError, type Project } from '../core/model.ts';
-import { calculate, powerCurve, twoGroup, type Inputs } from '../core/power.ts';
-import { reportText } from '../core/report.ts';
+import { APP_VERSION, FILE_EXT, UserError, emptyProject, parseProject, inputsSchema, asUserError, safeName, type Project } from '../core/model.ts';
+import { calculate, type Inputs } from '../core/power.ts';
+import { curveCsv, reportText } from '../core/report.ts';
 import { Store, APP_ROOT } from './store.ts';
 
 const SELF = fileURLToPath(import.meta.url);
@@ -56,23 +56,6 @@ function inputsOf(raw: unknown): Inputs {
   }
   return r.data as Inputs;
 }
-
-/** The result as a CSV table of power against sample size. */
-function curveCsv(inputs: Inputs): string {
-  let r;
-  try {
-    r = calculate(inputs);
-  } catch (e) {
-    throw asUserError(e);
-  }
-  const n = r.sizes.n1;
-  const rows = powerCurve({ ...inputs, effect: r.effect }, Math.max(2, Math.floor(n / 4)), Math.ceil(n * 2), 80);
-  const two = twoGroup(inputs.test);
-  const head = two ? 'n1,n2,total_N,power' : 'total_N,power';
-  return [head, ...rows.map((p) => (two ? `${p.n},${p.total - p.n},${p.total},${p.power.toFixed(6)}` : `${p.total},${p.power.toFixed(6)}`))].join('\r\n') + '\r\n';
-}
-
-const safeName = (s: string) => s.replace(/[\\/:*?"<>|\x00-\x1f]+/g, '_').trim().slice(0, 100) || 'data';
 
 export function makeServer(store: Store, port: number) {
   const allowedHosts = new Set([`127.0.0.1:${port}`, `localhost:${port}`]);

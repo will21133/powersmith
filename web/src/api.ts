@@ -1,6 +1,8 @@
 // Calls to the local service.
 import type { Project } from '../../core/model.ts';
 import type { Inputs } from '../../core/power.ts';
+import { ONLINE } from './mode.ts';
+import { onlineService } from './online.ts';
 
 export class ApiError extends Error {
   zh?: string;
@@ -12,7 +14,16 @@ export class ApiError extends Error {
   }
 }
 
+export const online = ONLINE ? onlineService() : null;
+
 async function req<T>(method: string, path: string, body?: unknown): Promise<T> {
+  if (online) {
+    try {
+      return online.handle(method, path, body) as T;
+    } catch (e: any) {
+      throw new ApiError(e.message, e.status ?? 400, e.zh);
+    }
+  }
   const r = await fetch(path, {
     method,
     headers: body === undefined ? {} : { 'Content-Type': 'application/json' },

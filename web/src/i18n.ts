@@ -30,6 +30,16 @@ const en = {
   deleteBody: 'It moves to the trash folder inside the data folder.',
   undoHint: 'You can undo this with ⌘Z / Ctrl+Z.',
   dataFolder: 'Data folder',
+  onlineKept: 'Your calculations stay in this browser. Nothing is uploaded.',
+  onlineSource: 'Source code',
+  onlineDesktop: 'Get the desktop app',
+  onlineDesktopHint: 'Works offline, keeps calculations as files, and AI assistants can use it',
+  onlineLink: 'Copy link',
+  onlineLinkHint: 'A link that opens this calculation with your numbers',
+  onlineLinkCopied: 'Link copied. It opens this calculation with your numbers.',
+  onlineSaved: 'Downloaded {path}',
+  onlineDelete: 'It is removed from this browser for good.',
+  onlineShared: 'Shared calculation',
   connectAI: 'Connect AI',
   changedElsewhere: 'Updated with changes made elsewhere.',
   conflict: 'This calculation was changed elsewhere. Showing the latest version.',
@@ -199,6 +209,16 @@ const zh: Dict = {
   deleteBody: '会移到数据文件夹里的回收站。',
   undoHint: '可以用 ⌘Z / Ctrl+Z 撤销。',
   dataFolder: '数据文件夹',
+  onlineKept: '你的计算只存在这个浏览器里，不会上传。',
+  onlineSource: '源代码',
+  onlineDesktop: '下载桌面版',
+  onlineDesktopHint: '可以离线用，计算保存成文件，AI 助手也能操作',
+  onlineLink: '复制链接',
+  onlineLinkHint: '打开这个链接，就能看到你填的这些数',
+  onlineLinkCopied: '链接已复制，对方打开就能看到你填的这些数。',
+  onlineSaved: '已下载 {path}',
+  onlineDelete: '会从这个浏览器里彻底删除，找不回来。',
+  onlineShared: '分享的计算',
   connectAI: '连接 AI',
   changedElsewhere: '已同步在别处做的修改。',
   conflict: '这个计算已在别处被修改，现在显示的是最新版本。',
@@ -337,6 +357,9 @@ const zh: Dict = {
 const dicts: Record<Lang, Dict> = { en, zh };
 
 function initial(): Lang {
+  // The address decides first: links from a Chinese page open in Chinese
+  const asked = typeof location === 'undefined' ? null : new URLSearchParams(location.search).get('lang');
+  if (asked === 'en' || asked === 'zh') return asked;
   try {
     const saved = localStorage.getItem('powersmith.lang');
     if (saved === 'en' || saved === 'zh') return saved;

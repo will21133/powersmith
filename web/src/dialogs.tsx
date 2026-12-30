@@ -6,9 +6,11 @@ import * as E from '../../core/effect.ts';
 import { testInfo } from '../../core/tests.ts';
 import { api, type Info, type Saved } from './api.ts';
 import { errText, loc, t, type Key } from './i18n.ts';
+import { ONLINE } from './mode.ts';
 import { Check, Modal, NumberInput, Row, Segmented, TextInput, toast } from './ui.tsx';
 
 export function savedToast(s: Saved) {
+  if (ONLINE) return toast(t('onlineSaved', { path: s.name }));
   toast(t('savedTo', { path: s.name }), 'info', { label: t('showInFolder'), run: () => api.reveal(s.path).catch(() => {}) });
 }
 

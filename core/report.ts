@@ -1,6 +1,7 @@
 // A paragraph for a methods section, preregistration or ethics application, in APA style.
-import type { Result } from './power.ts';
-import { twoGroup } from './power.ts';
+import type { Inputs, Result } from './power.ts';
+import { calculate, powerCurve, twoGroup } from './power.ts';
+import { asUserError } from './model.ts';
 import { testInfo } from './tests.ts';
 export { NAMES as TEST_SENTENCE_NAMES };
 
@@ -186,4 +187,19 @@ export function reportText(r: Result, lang: 'en' | 'zh', version: string): strin
   return zh
     ? `使用 ${tool} 对${zs(design)}进行敏感性分析。在${sizeText(r, true)}、α = ${p(i.alpha)} 的条件下，以 ${p(i.power)} 的功效可检测到的最小效应量为 ${effectText(r)}。`
     : `A sensitivity analysis in ${tool} for ${art(design)} ${design} showed that, with ${sizeText(r, false)} and α = ${p(i.alpha)}, the smallest effect detectable with a power of ${p(i.power)} is ${effectText(r)}.`;
+}
+
+/** The result as a CSV table of power against sample size. */
+export function curveCsv(inputs: Inputs): string {
+  let r;
+  try {
+    r = calculate(inputs);
+  } catch (e) {
+    throw asUserError(e);
+  }
+  const n = r.sizes.n1;
+  const rows = powerCurve({ ...inputs, effect: r.effect }, Math.max(2, Math.floor(n / 4)), Math.ceil(n * 2), 80);
+  const two = twoGroup(inputs.test);
+  const head = two ? 'n1,n2,total_N,power' : 'total_N,power';
+  return [head, ...rows.map((p) => (two ? `${p.n},${p.total - p.n},${p.total},${p.power.toFixed(6)}` : `${p.total},${p.power.toFixed(6)}`))].join('\r\n') + '\r\n';
 }

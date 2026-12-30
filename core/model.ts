@@ -71,3 +71,6 @@ export function asUserError(e: unknown): unknown {
   if (e instanceof InputError) return new UserError(e.message, e.zh);
   return e;
 }
+
+/** A name that every file system accepts. */
+export const safeName = (s: string) => s.replace(/[\\/:*?"<>|\x00-\x1f]+/g, '_').trim().slice(0, 100) || 'data';

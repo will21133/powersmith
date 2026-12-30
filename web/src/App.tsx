@@ -2,9 +2,16 @@ import { useCallback, useEffect } from 'react';
 import { Calculator } from './Calculator.tsx';
 import { Toasts } from './ui.tsx';
 import { runSelftest } from './selftest.ts';
+import { online } from './api.ts';
+import { t } from './i18n.ts';
 
 /** The open calculation lives in the URL hash so a reload keeps it. */
 function readHash() {
+  if (online && location.search) {
+    // A shared link becomes a calculation of its own; afterwards the address is short again
+    const shared = online.fromLink(location.search, t('onlineShared'));
+    history.replaceState(null, '', location.pathname + (shared ? `#/c/${shared}` : location.hash));
+  }
   const m = location.hash.match(/^#\/c\/([A-Za-z0-9_-]{1,64})$/);
   return m ? m[1] : null;
 }

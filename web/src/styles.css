@@ -1650,3 +1650,111 @@ pre.protocol {
 .update-side {
   padding: 6px 12px 12px;
 }
+
+/* ---------- The online version ---------- */
+.online-note {
+  padding: 10px 10px 4px;
+  color: var(--muted);
+  font-size: 12px;
+}
+.online-note p {
+  margin: 0 0 4px;
+}
+a.tb-btn {
+  color: inherit;
+  text-decoration: none;
+}
+a.tb-btn.get-app {
+  color: var(--accent);
+}
+
+/* ---------- Phones ---------- */
+.phone-result {
+  display: none;
+}
+@media (max-width: 760px) {
+  .editor,
+  html,
+  body,
+  #root {
+    height: 100dvh;
+  }
+  .toolbar {
+    gap: 2px;
+    padding: 0 8px;
+  }
+  .toolbar .tb-sep,
+  .toolbar .tb-btn[disabled],
+  .toolbar .get-app,
+  .toolbar .save-status {
+    display: none;
+  }
+  .workspace {
+    display: flex;
+    flex-direction: column;
+    overflow-y: auto;
+    background: var(--bg);
+  }
+  /* One column: the calculations, the number, the inputs, the chart, the text */
+  .sidebar,
+  .results-col {
+    display: contents;
+  }
+  .calc {
+    display: flex;
+    flex-direction: column;
+    flex: none;
+    overflow: visible;
+    padding: 12px;
+    gap: 12px;
+  }
+  .side-head {
+    padding: 10px 14px 4px;
+  }
+  .calc-item {
+    margin: 0 10px;
+    align-items: center;
+  }
+  .calc-item:not(.active) .muted,
+  .calc-item .side-actions {
+    visibility: visible;
+  }
+  .phone-result {
+    display: flex;
+    align-items: baseline;
+    justify-content: space-between;
+    flex: none;
+    padding: 9px 18px calc(9px + env(safe-area-inset-bottom));
+    background: var(--panel);
+    border-top: 1px solid var(--border);
+    box-shadow: 0 -4px 14px rgba(0, 0, 0, 0.06);
+    color: var(--muted);
+  }
+  .phone-result strong {
+    color: var(--text);
+    font-size: 22px;
+    font-variant-numeric: tabular-nums;
+  }
+  .inputs-col {
+    border: 1px solid var(--border);
+    border-radius: 8px;
+    overflow: visible;
+    padding-bottom: 8px;
+  }
+  .inputs-col .row {
+    grid-template-columns: 1fr 140px;
+  }
+  .sidebar > .spacer {
+    display: none;
+  }
+  .online-note {
+    order: 1;
+    padding: 4px 16px 20px;
+  }
+  /* A size below 16 px makes phones zoom into the field */
+  input,
+  select,
+  textarea {
+    font-size: 16px !important;
+  }
+}

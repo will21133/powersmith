@@ -1,7 +1,7 @@
 // The calculator: saved calculations on the left, inputs, then the result with charts and report text.
 import { UpdateNote } from './UpdateNote.tsx';
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
-import { Plus, MoreHorizontal, Copy, Download, Undo2, Redo2, Calculator as CalcIcon, Plug } from 'lucide-react';
+import { Plus, MoreHorizontal, Copy, Download, Undo2, Redo2, Calculator as CalcIcon, Link2, Plug } from 'lucide-react';
 import { calculate, twoGroup, DEFAULTS, type Inputs, type Result, type TestId } from '../../core/power.ts';
 import { FAMILIES, TESTS, testInfo } from '../../core/tests.ts';
 import { protocolText, reportText } from '../../core/report.ts';
@@ -12,6 +12,9 @@ import { errText, getLang, loc, setLang, t, useLang, type Key } from './i18n.ts'
 import { Confirm, Menu, NumberInput, Row, Section, Segmented, toast } from './ui.tsx';
 import { AIDialog, EffectDialog, hasEffectHelper, savedToast } from './dialogs.tsx';
 import { DistChart, PowerChart } from './Charts.tsx';
+import { inputsToQuery } from '../../core/link.ts';
+import { HOME, ONLINE } from './mode.ts';
+import { OnlineNote } from './OnlineNote.tsx';
 
 /** Copy to the clipboard, with a fallback where the clipboard API is unavailable. */
 function copyText(s: string) {
@@ -285,6 +288,11 @@ export function Calculator({ initialId, onOpen }: { initialId: string | null; on
     }
   };
 
+  const copyLink = () => {
+    const url = `${location.origin}${location.pathname}?${lang === 'zh' ? 'lang=zh&' : ''}${inputsToQuery(inputs)}`;
+    navigator.clipboard.writeText(url).then(() => toast(t('onlineLinkCopied')), () => toast(t('copyFailed'), 'error'));
+  };
+
   if (!proj) return <div className="loading" />;
 
   const nLabel: Key = twoGroup(inputs.test) ? 'nPerGroup' : info.unit === 'pairs' ? 'nPairs' : 'nTotal';
@@ -307,10 +315,23 @@ export function Calculator({ initialId, onOpen }: { initialId: string | null; on
         </button>
         <span className="spacer" />
         <span className={`save-status ${status}`}>{status === 'saving' ? t('saving') : status === 'error' ? t('saveFailed') : t('saved')}</span>
-        <button type="button" className="tb-btn" onClick={() => setDialog('ai')}>
-          <Plug size={15} />
-          {t('connectAI')}
-        </button>
+        {ONLINE ? (
+          <>
+            <button type="button" className="tb-btn" onClick={copyLink} title={t('onlineLinkHint')}>
+              <Link2 size={15} />
+              {t('onlineLink')}
+            </button>
+            <a className="tb-btn get-app" href={`${HOME}${lang === 'zh' ? '/zh' : ''}/powersmith/#get`} title={t('onlineDesktopHint')}>
+              <Download size={15} />
+              {t('onlineDesktop')}
+            </a>
+          </>
+        ) : (
+          <button type="button" className="tb-btn" onClick={() => setDialog('ai')}>
+            <Plug size={15} />
+            {t('connectAI')}
+          </button>
+        )}
         <button type="button" className="tb-btn lang" onClick={() => setLang(lang === 'zh' ? 'en' : 'zh')}>
           {lang === 'zh' ? 'EN' : '中文'}
         </button>
@@ -359,12 +380,18 @@ export function Calculator({ initialId, onOpen }: { initialId: string | null; on
             </div>
           ))}
           <span className="spacer" />
-          <button type="button" className="side-link" onClick={() => api.openDataFolder().catch(() => {})}>
-            {t('dataFolder')}
-          </button>
-          <div className="update-side">
-            <UpdateNote app="Powersmith" />
-          </div>
+          {ONLINE ? (
+            <OnlineNote />
+          ) : (
+            <>
+              <button type="button" className="side-link" onClick={() => api.openDataFolder().catch(() => {})}>
+                {t('dataFolder')}
+              </button>
+              <div className="update-side">
+                <UpdateNote app="Powersmith" />
+              </div>
+            </>
+          )}
         </nav>
 
         <main className="calc">
@@ -682,6 +709,13 @@ export function Calculator({ initialId, onOpen }: { initialId: string | null; on
           </section>
         </main>
       </div>
+      {/* On a phone the number stays in sight while the inputs change */}
+      {r && (
+        <output className="phone-result">
+          <span>{inputs.analysis === 'apriori' ? (info.unit === 'pairs' && inputs.test !== 'corr' ? t('requiredPairs') : twoGroup(inputs.test) || inputs.groups > 1 ? t('requiredTotal') : t('requiredN')) : inputs.analysis === 'sensitivity' ? t('detectable') : t('power')}</span>
+          <strong>{inputs.analysis === 'apriori' ? r.sizes.total.toLocaleString() : inputs.analysis === 'sensitivity' ? `${info.effect.symbol} = ${r.effect.toFixed(3)}` : r.power.toFixed(3)}</strong>
+        </output>
+      )}
       {dialog === 'ai' && <AIDialog onClose={() => setDialog(null)} />}
       {dialog === 'effect' && (
         <EffectDialog
@@ -699,7 +733,7 @@ export function Calculator({ initialId, onOpen }: { initialId: string | null; on
       {dialog && typeof dialog === 'object' && (
         <Confirm
           title={t('deleteQ', { name: dialog.confirm.name })}
-          body={t('deleteBody')}
+          body={t(ONLINE ? 'onlineDelete' : 'deleteBody')}
           danger
           onConfirm={() =>
             api.remove(dialog.confirm.id).then(async () => {
