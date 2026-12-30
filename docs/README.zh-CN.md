@@ -2,7 +2,7 @@
 
 “样本量是怎么定的？” Powersmith 给你一个数，再加一段能解释这个数的文字。免费，Mac 和 Windows 都能用。
 
-[**下载**](https://github.com/will21133/powersmith/releases/latest) · [English](../README.md)
+[**在线使用**](https://will21133.github.io/powersmith/online/?lang=zh) · [**下载**](https://github.com/will21133/powersmith/releases/latest) · [English](../README.md)
 
 ![中等效应需要 128 人，由两组均值算效应量，按 15% 流失要招 152 人，以及写好的段落](images/demo-zh.gif)
 
