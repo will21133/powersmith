@@ -1,8 +1,8 @@
 # Powersmith: sample size and statistical power
 
-“How did you decide on the sample size?” Powersmith gives you the number and a paragraph that explains it. Free, for Mac and Windows.
+“How did you decide on the sample size?” Powersmith gives you the number and a paragraph that explains it. Free, in the browser or on Mac, Windows and Linux.
 
-[**Use it in the browser**](https://will21133.github.io/powersmith/online/) · [**Download**](https://github.com/will21133/powersmith/releases/latest) · [中文](docs/README.zh-CN.md)
+[**Use it in the browser**](https://will21133.github.io/powersmith/online/) · [**Download**](https://github.com/will21133/powersmith/releases/latest) · [How the numbers are checked](https://will21133.github.io/checks/) · [中文](docs/README.zh-CN.md)
 
 ![128 participants for a medium effect, the effect size from two means, 152 to recruit with 15 percent dropout, and the finished paragraph](docs/images/demo.gif)
 
