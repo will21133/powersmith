@@ -1,7 +1,7 @@
 // The calculator: saved calculations on the left, inputs, then the result with charts and report text.
 import { UpdateNote } from './UpdateNote.tsx';
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
-import { Plus, MoreHorizontal, Copy, Download, Undo2, Redo2, Calculator as CalcIcon, Link2, Plug } from 'lucide-react';
+import { Plus, MoreHorizontal, Copy, Download, Undo2, Redo2, Calculator as CalcIcon, Link2, Plug, Star } from 'lucide-react';
 import { calculate, twoGroup, DEFAULTS, type Inputs, type Result, type TestId } from '../../core/power.ts';
 import { FAMILIES, TESTS, testInfo } from '../../core/tests.ts';
 import { protocolText, reportText } from '../../core/report.ts';
@@ -321,6 +321,10 @@ export function Calculator({ initialId, onOpen }: { initialId: string | null; on
               <Link2 size={15} />
               {t('onlineLink')}
             </button>
+            <a className="tb-btn" href="https://github.com/will21133/powersmith" target="_blank" rel="noopener" title={getLang() === 'zh' ? '免费开源。觉得有用，可以在 GitHub 点个星' : 'Free and open source. If it helps you, a star on GitHub helps others find it'}>
+              <Star size={15} />
+              GitHub
+            </a>
             <a className="tb-btn get-app" href={`${HOME}${lang === 'zh' ? '/zh' : ''}/powersmith/#get`} title={t('onlineDesktopHint')}>
               <Download size={15} />
               {t('onlineDesktop')}
